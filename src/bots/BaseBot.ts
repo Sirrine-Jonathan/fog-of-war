@@ -20,11 +20,12 @@ export abstract class BaseBot {
   protected lastMove: { from: number; to: number } | null = null;
   protected moveHistory: Array<{ from: number; to: number; turn: number }> = [];
   protected currentTurn: number = 0;
+  protected reconnectToken: string | undefined;
 
   constructor(baseName: string, gameRoom: string, serverUrl: string) {
     this.botName = baseName;
     this.gameRoom = gameRoom;
-    this.userId = `bot_${baseName}_${Date.now()}`;
+    this.userId = `bot_${baseName.replace(/[^A-Za-z0-9]/g, "")}_${Date.now()}`;
     this.socket = io(serverUrl);
     this.gameState = {
       playerIndex: -1,
@@ -43,7 +44,7 @@ export abstract class BaseBot {
   private setupEventListeners() {
     this.socket.on("connect", () => {
       this.socket.emit("set_username", this.userId, this.botName);
-      this.socket.emit("join_private", this.gameRoom, this.userId);
+      this.socket.emit("join_private", this.gameRoom, this.userId, this.reconnectToken);
     });
 
     this.socket.on("game_start", (data) => {
@@ -74,11 +75,19 @@ export abstract class BaseBot {
       this.makeMove();
     });
 
+    this.socket.on("joined_as_player", (data) => {
+      if (data && data.reconnectToken) this.reconnectToken = data.reconnectToken;
+      if (data && typeof data.playerIndex === "number") {
+        this.gameState.playerIndex = data.playerIndex;
+      }
+    });
+
     this.socket.on("username_taken", () => {
       const counter = this.extractCounter(this.botName) + 1;
       const baseName = this.botName.split(" ")[0];
-      this.botName = `${baseName} ${counter}`;
+      this.botName = this.botName.includes("(BOT)") ? `${baseName} ${counter} (BOT)` : `${baseName} ${counter}`;
       this.socket.emit("set_username", this.userId, this.botName);
+      this.socket.emit("join_private", this.gameRoom, this.userId, this.reconnectToken);
     });
   }
 

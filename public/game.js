@@ -640,8 +640,9 @@ const isMobile = checkIsMobile();
 let currentMobileTab = "game";
 
 // Connect as viewer initially, then try auto-rejoin
-socket.emit("set_username", "viewer_" + Date.now(), "Viewer");
-socket.emit("join_private", roomId, "viewer_" + Date.now());
+const viewerId = "viewer_" + Date.now();
+socket.emit("set_username", viewerId, "Viewer");
+socket.emit("join_private", roomId, viewerId);
 
 // No persistence - users must manually rejoin after refresh
 setTimeout(attemptAutoRejoin, 100); // Small delay to ensure connection
@@ -695,6 +696,7 @@ function initAccordion() {
 }
 
 socket.on("game_start", (data) => {
+  if (window.FogAnalytics) FogAnalytics.track("match_start", { mode: data.gameMode || undefined });
   console.log(
     `[PLAYER_STATE] ${JSON.stringify({
       timestamp: new Date().toISOString(),
@@ -917,6 +919,7 @@ function updateButtonVisibility() {
 }
 
 socket.on("joined_as_player", (data) => {
+  if (data && data.reconnectToken) localStorage.setItem("fogReconnect:" + roomId, data.reconnectToken);
   playerIndex = data.playerIndex;
   updateButtonVisibility(); // Update button visibility
 });
@@ -999,7 +1002,7 @@ socket.on("connect", () => {
       localStorage.setItem("userId", userId);
     }
     socket.emit("set_username", userId, lastUsername);
-    socket.emit("join_private", roomId, userId);
+    socket.emit("join_private", roomId, userId, localStorage.getItem("fogReconnect:" + roomId) || undefined);
   }
 });
 
@@ -1079,6 +1082,7 @@ function handleGameEnd() {
 }
 
 socket.on("game_won", (data) => {
+  if (window.FogAnalytics) FogAnalytics.track("match_finish", { won: data.winner === playerIndex, players: (players || []).length });
   handleGameEnd();
   if (data && data.winner !== undefined && players[data.winner]) {
     const winnerName = players[data.winner].username || "Unknown";
@@ -2558,33 +2562,30 @@ function showGameOverWithStats(winnerName, gameData) {
     }))
     .sort((a, b) => b.tiles + b.armies - (a.tiles + a.armies));
 
-  gameStats.innerHTML = `
-        <h3>Final Statistics</h3>
-        <div class="stats-grid">
-            ${finalStats
-              .map(
-                (player, rank) => `
-                <div class="player-final-stats" style="border-left: 4px solid ${
-                  playerColors[player.index]
-                }">
-                    <div class="rank">#${rank + 1}</div>
-                    <div class="player-name">${player.username}</div>
-                    <div class="player-score">${player.tiles} territories • ${
-                  player.armies
-                } armies</div>
-                </div>
-            `
-              )
-              .join("")}
-        </div>
-        <div class="game-info">
-            <p>Game Duration: ${gameState?.turn || 0} turns</p>
-            <p>Total Territories: ${Object.values(stats).reduce(
-              (sum, stat) => sum + stat.tiles,
-              0
-            )}</p>
-        </div>
-    `;
+  gameStats.textContent = "";
+  const statsTitle = document.createElement("h3");
+  statsTitle.textContent = "Final Statistics (visible tiles)";
+  gameStats.appendChild(statsTitle);
+  const grid = document.createElement("div");
+  grid.className = "stats-grid";
+  finalStats.forEach((player, rank) => {
+    const row = document.createElement("div");
+    row.className = "player-final-stats";
+    row.style.borderLeft = "4px solid " + (playerColors[player.index] || "#888");
+    const rankEl = document.createElement("div"); rankEl.className = "rank"; rankEl.textContent = "#" + (rank + 1);
+    const nameEl = document.createElement("div"); nameEl.className = "player-name"; nameEl.textContent = player.username;
+    const scoreEl = document.createElement("div"); scoreEl.className = "player-score";
+    scoreEl.textContent = player.tiles + " territories \u2022 " + player.armies + " armies";
+    row.append(rankEl, nameEl, scoreEl);
+    grid.appendChild(row);
+  });
+  gameStats.appendChild(grid);
+  const info = document.createElement("div");
+  info.className = "game-info";
+  const dur = document.createElement("p");
+  dur.textContent = "Game Duration: " + (gameState?.turn || 0) + " turns";
+  info.appendChild(dur);
+  gameStats.appendChild(info);
 
   overlay.style.display = "flex";
 }
@@ -3401,7 +3402,7 @@ function updatePlayersList() {
         kickBtn.onclick = (
           (botId) => () =>
             kickBot(botId)
-        )(player.id);
+        )(player.index);
         actionsCell.appendChild(kickBtn);
       } else if (player.index !== playerIndex) {
         const transferBtn = document.createElement("button");
@@ -3618,7 +3619,7 @@ function joinAsPlayer() {
   }
   
   socket.emit("set_username", currentUserId, username);
-  socket.emit("join_private", roomId, currentUserId);
+  socket.emit("join_private", roomId, currentUserId, localStorage.getItem("fogReconnect:" + roomId) || undefined);
 }
 
 function leaveGame() {
@@ -3861,42 +3862,34 @@ chatInput.addEventListener("keydown", (e) => {
 });
 
 socket.on("chat_message", (data) => {
+  if (!data.isSystem && window.__fogBlocked && window.__fogBlocked.has(data.username)) return;
   const messageDiv = document.createElement("div");
   messageDiv.style.marginBottom = "3px";
   messageDiv.style.fontSize = "13px";
-
-  const timestamp = new Date().toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-
+  const timestamp = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const timeSpan = document.createElement("span");
+  timeSpan.style.color = "#999"; timeSpan.style.fontSize = "11px";
+  timeSpan.textContent = "[" + timestamp + "] ";
+  messageDiv.appendChild(timeSpan);
   if (data.isSystem) {
-    // System message styling
-    messageDiv.innerHTML = `
-            <span style="color: #999; font-size: 11px;">[${timestamp}]</span>
-            <span style="color: #ff6600; font-weight: bold; font-style: italic;">⚡ ${data.message}</span>
-        `;
+    const span = document.createElement("span");
+    span.style.color = "#ff6600"; span.style.fontWeight = "bold"; span.style.fontStyle = "italic";
+    span.textContent = "\u26a1 " + data.message;
+    messageDiv.appendChild(span);
+    announce(data.message);
   } else {
-    // Regular player message
-    const playerColor =
-      data.playerIndex >= 0 ? playerColors[data.playerIndex] : "#666";
-    messageDiv.innerHTML = `
-            <span style="color: #999; font-size: 11px;">[${timestamp}]</span>
-            <span style="color: ${playerColor}; font-weight: bold;">${data.username}:</span>
-            <span>${data.message}</span>
-        `;
+    const nameSpan = document.createElement("span");
+    nameSpan.style.color = data.playerIndex >= 0 ? playerColors[data.playerIndex] : "#666";
+    nameSpan.style.fontWeight = "bold";
+    nameSpan.textContent = data.username + ": ";
+    const msgSpan = document.createElement("span");
+    msgSpan.textContent = data.message;
+    messageDiv.appendChild(nameSpan);
+    messageDiv.appendChild(msgSpan);
   }
-
-  const wasScrolledToBottom =
-    chatMessages.scrollTop >=
-    chatMessages.scrollHeight - chatMessages.clientHeight - 5;
-
+  const wasScrolledToBottom = chatMessages.scrollTop >= chatMessages.scrollHeight - chatMessages.clientHeight - 5;
   chatMessages.appendChild(messageDiv);
-
-  // Auto-scroll only if user was already at bottom
-  if (wasScrolledToBottom) {
-    chatMessages.scrollTop = chatMessages.scrollHeight;
-  }
+  if (wasScrolledToBottom) chatMessages.scrollTop = chatMessages.scrollHeight;
 });
 
 // Initialize animation on page load if no game is active
@@ -4480,5 +4473,141 @@ socket.on("preview_state", (data) => {
     initializeCamera();
     updateOverlayVisibility();
     drawGame();
+  }
+});
+
+// ---------------------------------------------------------- Accessibility ---
+// aria-live announcements, text summary of visible state, keyboard cursor,
+// colorblind-safe palette, tutorial checklist. All optional and dismissible.
+let kbCursor = null;
+const colorblindPalette = ["#0072B2","#E69F00","#009E73","#CC79A7","#56B4E9","#D55E00","#F0E442","#000000"];
+const defaultPalette = playerColors.slice();
+if (localStorage.getItem("fogColorblind") === "1") {
+  colorblindPalette.forEach((c, i) => (playerColors[i] = c));
+}
+if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  document.documentElement.classList.add("reduced-motion");
+}
+
+function announce(message) {
+  const live = document.getElementById("ariaLive");
+  if (live) live.textContent = message;
+}
+
+function visibleSummary() {
+  if (!gameState) return "No game loaded yet.";
+  const mine = playerIndex >= 0
+    ? gameState.terrain.filter((t) => t === playerIndex).length : 0;
+  const myArmies = playerIndex >= 0
+    ? gameState.armies.reduce((sum, a, i) => gameState.terrain[i] === playerIndex ? sum + a : sum, 0) : 0;
+  const seenCities = (gameState.cities || []).length;
+  const seenTowers = (gameState.lookoutTowers || []).length;
+  const knownCapitals = (gameState.capitals || []).filter((c) => c >= 0).length;
+  const cursorText = kbCursor !== null && gameState.width
+    ? " Cursor at row " + (Math.floor(kbCursor / gameState.width) + 1) +
+      ", column " + ((kbCursor % gameState.width) + 1) +
+      ", terrain " + describeTile(kbCursor) + "."
+    : "";
+  return "Turn " + (gameState.turn || 0) + ". You hold " + mine +
+    " visible tiles with " + myArmies + " armies. Visible cities: " + seenCities +
+    ". Visible towers: " + seenTowers + ". Known capitals: " + knownCapitals + "." + cursorText;
+}
+
+function describeTile(i) {
+  if (!gameState) return "unknown";
+  const t = gameState.terrain[i];
+  if (t === -3) return "fog";
+  if (t === -2) return "mountain";
+  if (t === -6) return "city with " + gameState.armies[i] + " defense";
+  if (t === -5) return "lookout tower";
+  if (t === -7) return "stronghold";
+  if (t === -8) return "swamp";
+  if (t === -1) return "empty land";
+  if (t === playerIndex) return "your tile with " + gameState.armies[i] + " armies";
+  const owner = (players || [])[t];
+  return (owner ? owner.username : "enemy") + " tile with " + gameState.armies[i] + " armies";
+}
+
+document.addEventListener("keydown", (e) => {
+  if (!gameState || playerIndex < 0) return;
+  const tag = (document.activeElement || {}).tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+  if (e.key === "i" || e.key === "I") {
+    announce(visibleSummary());
+    const summaryEl = document.getElementById("visibleSummary");
+    if (summaryEl) summaryEl.textContent = visibleSummary();
+    return;
+  }
+  if (!e.altKey) return;
+  if (kbCursor === null) {
+    kbCursor = gameState.capitals && gameState.capitals[playerIndex] >= 0
+      ? gameState.capitals[playerIndex] : selectedTile || 0;
+  }
+  const w = gameState.width;
+  let next = kbCursor;
+  if (e.key === "ArrowUp") next = Math.max(0, kbCursor - w);
+  else if (e.key === "ArrowDown") next = Math.min(gameState.terrain.length - 1, kbCursor + w);
+  else if (e.key === "ArrowLeft") next = Math.max(0, kbCursor - 1);
+  else if (e.key === "ArrowRight") next = Math.min(gameState.terrain.length - 1, kbCursor + 1);
+  else if (e.key === "Enter") {
+    if (gameState.terrain[kbCursor] === playerIndex) {
+      selectedTile = kbCursor;
+      announce("Selected " + describeTile(kbCursor));
+    } else if (selectedTile !== null && isAdjacent(selectedTile, kbCursor)) {
+      attemptMove(selectedTile, kbCursor);
+      announce("Attacking " + describeTile(kbCursor));
+    } else {
+      announce(describeTile(kbCursor) + ". Select one of your tiles first, then Alt+Enter an adjacent tile to attack.");
+    }
+    e.preventDefault();
+    return;
+  } else return;
+  kbCursor = next;
+  announce("Row " + (Math.floor(kbCursor / w) + 1) + ", column " + ((kbCursor % w) + 1) + ": " + describeTile(kbCursor));
+  e.preventDefault();
+});
+
+// Tutorial checklist: guidance only, never blocks play.
+const tutorialMode = new URLSearchParams(location.search).get("tutorial") === "1";
+const tutorialSteps = [
+  { id: "expand", text: "Expand: select your capital and move into an empty tile.", done: () => gameState && playerIndex >= 0 && gameState.terrain.filter((t) => t === playerIndex).length > 1 },
+  { id: "city", text: "Capture a city or lookout tower for income and vision.", done: () => gameState && playerIndex >= 0 && ((gameState.cities || []).some((c) => gameState.terrain[c] === playerIndex) || (gameState.lookoutTowers || []).some((t) => gameState.terrain[t] === playerIndex)) },
+  { id: "capital", text: "Find the enemy capital. Capturing it eliminates that player.", done: () => gameState && (gameState.capitals || []).some((c, i) => c >= 0 && i !== playerIndex) },
+];
+let tutorialAnnounced = false;
+setInterval(() => {
+  const box = document.getElementById("tutorialChecklist");
+  if (!box || !tutorialMode) return;
+  box.style.display = "block";
+  const list = box.querySelector("ul");
+  if (!list) return;
+  list.textContent = "";
+  let allDone = true;
+  for (const step of tutorialSteps) {
+    const done = !!step.done();
+    if (!done) allDone = false;
+    const li = document.createElement("li");
+    li.textContent = (done ? "Done: " : "Todo: ") + step.text;
+    list.appendChild(li);
+  }
+  if (allDone && !tutorialAnnounced) {
+    tutorialAnnounced = true;
+    announce("Tutorial complete. Finish the match or head back for a quick match.");
+    if (window.FogAnalytics) FogAnalytics.track("tutorial_complete", {});
+  }
+}, 1000);
+
+// Quick match / tutorial deep links auto-join with the saved name.
+window.addEventListener("load", () => {
+  const params = new URLSearchParams(location.search);
+  if (params.get("quick") === "1" || params.get("tutorial") === "1") {
+    const saved = localStorage.getItem("username");
+    const input = document.getElementById("usernameInput");
+    if (input && saved) input.value = saved;
+    if (input && !input.value) input.value = "Player " + Math.floor(Math.random() * 900 + 100);
+    setTimeout(() => { if (playerIndex < 0) joinAsPlayer(); }, 400);
+  }
+  if (params.get("invite") === "1" && window.FogAnalytics) {
+    FogAnalytics.track("invite_accepted", {});
   }
 });

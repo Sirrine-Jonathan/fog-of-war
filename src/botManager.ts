@@ -21,17 +21,17 @@ export class BotManager {
 
     let bot;
     if (botType === "blob") {
-      bot = new BlobBot("Blob", gameRoom, this.serverUrl);
+      bot = new BlobBot("Blob (BOT)", gameRoom, this.serverUrl);
     } else if (botType === "arrow") {
-      bot = new ArrowBot("Arrow", gameRoom, this.serverUrl);
+      bot = new ArrowBot("Arrow (BOT)", gameRoom, this.serverUrl);
     } else if (botType === "spiral") {
-      bot = new SpiralBot("Spiral", gameRoom, this.serverUrl);
+      bot = new SpiralBot("Spiral (BOT)", gameRoom, this.serverUrl);
     } else if (botType === "titan") {
-      bot = new TitanBot("Titan", gameRoom, this.serverUrl);
+      bot = new TitanBot("Titan (BOT)", gameRoom, this.serverUrl);
     } else if (botType === "observer") {
-      bot = new ObserverBot("Observer", gameRoom, this.serverUrl);
+      bot = new ObserverBot("Observer (BOT)", gameRoom, this.serverUrl);
     } else if (botType === "pipeline") {
-      bot = new PipelineBot("Pipeline", gameRoom, this.serverUrl);
+      bot = new PipelineBot("Pipeline (BOT)", gameRoom, this.serverUrl);
     }
 
     this.bots.set(botKey, bot);
