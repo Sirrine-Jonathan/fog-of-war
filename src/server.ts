@@ -4,6 +4,7 @@ import { Server } from "socket.io";
 import path from "path";
 import { Game } from "./game";
 import { BotManager } from "./botManager";
+import { logPlayerState, logPlayerRoster } from "./playerStateLogger";
 
 const app = express();
 const server = createServer(app);
@@ -152,8 +153,7 @@ async function findBestHost(
       !s.data.isViewer &&
       s.data.playerIndex !== undefined &&
       s.data.playerIndex >= 0 &&
-      !isBot(s, s.data.userId || "", s.data.username || "") &&
-      !s.data.username?.includes("Viewer")
+      !isBot(s, s.data.userId || "", s.data.username || "")
   );
 
   if (playerHost) {
@@ -164,8 +164,7 @@ async function findBestHost(
   const viewerHost = sockets.find(
     (s) =>
       s.id !== excludeSocketId &&
-      !isBot(s, s.data.userId || "", s.data.username || "") &&
-      !s.data.username?.includes("Viewer")
+      !isBot(s, s.data.userId || "", s.data.username || "")
   );
 
   return viewerHost;
@@ -492,6 +491,13 @@ io.on("connection", (socket) => {
         socket.data.userId = userId;
         socket.data.isViewer = false;
 
+        logPlayerState('PLAYER_JOINED_LOBBY', gameId, {
+          socketId: socket.id,
+          userId,
+          username,
+          playerIndex
+        }, { isBot: botDetected, gameStarted: game.isStarted() });
+
         // Assign host if no host exists and this is a real player (not bot)
         if (!gameHosts.has(gameId) && !botDetected) {
           gameHosts.set(gameId, socket.id);
@@ -577,6 +583,20 @@ io.on("connection", (socket) => {
       }
     } else {
       socket.data.isHost = gameHosts.get(gameId) === socket.id;
+      
+      // If bot joins and no host exists, try to assign a viewer as host
+      if (!gameHosts.has(gameId)) {
+        const viewerHost = await findBestHost(gameId);
+        if (viewerHost) {
+          gameHosts.set(gameId, viewerHost.id);
+          viewerHost.data.isHost = true;
+          console.log(
+            `👑 ${viewerHost.data.username} assigned as host after bot join`
+          );
+          await sendGameInfo(gameId);
+        }
+      }
+      
       console.log(
         `🔍 Host not assigned: hasHost=${gameHosts.has(
           gameId
@@ -661,10 +681,15 @@ io.on("connection", (socket) => {
 
     if (removed) {
       // Remove bot from bot manager
-      let botType: "blob" | "arrow" | null = null;
+      let botType: "blob" | "arrow" | "spiral" | "titan" | "observer" | "pipeline" | null = null;
       if (typeof botUserId === "string") {
-        if (botUserId.toLowerCase().includes("blob")) botType = "blob";
-        else if (botUserId.toLowerCase().includes("arrow")) botType = "arrow";
+        const lowerUserId = botUserId.toLowerCase();
+        if (lowerUserId.includes("blob")) botType = "blob";
+        else if (lowerUserId.includes("arrow")) botType = "arrow";
+        else if (lowerUserId.includes("spiral")) botType = "spiral";
+        else if (lowerUserId.includes("titan")) botType = "titan";
+        else if (lowerUserId.includes("observer")) botType = "observer";
+        else if (lowerUserId.includes("pipeline")) botType = "pipeline";
       }
       console.log(
         `🎯 KICK_BOT determined botType: ${botType} from botUserId: ${botUserId}`
@@ -678,7 +703,7 @@ io.on("connection", (socket) => {
         console.log(
           `🎯 KICK_BOT calling botManager.removeBot(${botType}, ${gameId})`
         );
-        botManager.removeBot(botType as "blob" | "arrow", gameId);
+        botManager.removeBot(botType, gameId);
         console.log(`🎯 KICK_BOT botManager.removeBot completed`);
       }
 
@@ -724,6 +749,46 @@ io.on("connection", (socket) => {
     });
   }
 
+  socket.on("set_game_mode", (gameId: string, mode: 'elimination' | 'conquest') => {
+    if (!socket.data.isHost) {
+      return;
+    }
+    const game = games.get(gameId);
+    if (game && !game.isStarted()) {
+      game.setGameMode(mode);
+      io.to(gameId).emit("game_mode_changed", mode);
+    }
+  });
+
+  socket.on("set_game_options", (gameId: string, options: any) => {
+    if (!socket.data.isHost) {
+      return;
+    }
+    const game = games.get(gameId);
+    if (game && !game.isStarted()) {
+      game.setGameOptions(options);
+      io.to(gameId).emit("game_options_changed", game.getGameOptions());
+      // Send updated preview to host
+      socket.emit("preview_state", {
+        mapData: game.getMapData()
+      });
+    }
+  });
+
+  socket.on("request_preview", (gameId: string) => {
+    if (!socket.data.isHost) {
+      return;
+    }
+    const game = games.get(gameId);
+    if (game && !game.isStarted()) {
+      // Ensure cities and towers are spawned for preview
+      game.ensurePreviewReady();
+      socket.emit("preview_state", {
+        mapData: game.getMapData()
+      });
+    }
+  });
+
   socket.on("set_force_start", async (gameId: string, force: boolean) => {
     // Only allow host to start game
     const currentHost = gameHosts.get(gameId);
@@ -738,8 +803,22 @@ io.on("connection", (socket) => {
       return;
     }
     console.log(`🚀 Force start request: gameId=${gameId}, force=${force}`);
+    
+    // LOG: Check socket states before starting
+    const allSockets = await io.in(gameId).fetchSockets();
+    console.log(`📊 PRE-START Socket States:`);
+    allSockets.forEach(s => {
+      console.log(`   ${s.data.username}: playerIndex=${s.data.playerIndex}, isViewer=${s.data.isViewer}, userId=${s.data.userId}`);
+    });
     const game = games.get(gameId);
     if (game && force) {
+      // LOG: Check game state before starting
+      const preStartState = game.getState();
+      console.log(`📊 PRE-START Game State: ${preStartState.players.length} players in game`);
+      preStartState.players.forEach(p => {
+        console.log(`   Player: ${p.username} (${p.id}), index=${p.index}`);
+      });
+      
       const playerCount = game.getState().players.length;
 
       // Require at least 2 players
@@ -756,6 +835,10 @@ io.on("connection", (socket) => {
 
       console.log(`   Starting game: ${gameId}`);
       game.startGame();
+
+      // Log complete player roster at game start
+      const socketsForRoster = await io.in(gameId).fetchSockets();
+      logPlayerRoster('GAME_START', gameId, game.getState().players, socketsForRoster);
 
       // Send system message for game start
       sendSystemMessage(
@@ -780,7 +863,10 @@ io.on("connection", (socket) => {
           playerIndex: playerSocket.data.playerIndex ?? -1, // -1 for viewers
           replay_id: gameId,
           mapData: mapData,
+          isNewGame: true, // Signal to client to reset all state
         });
+        // LOG: What playerIndex was sent to each socket
+        console.log(`   Sent game_start to ${playerSocket.data.username}: playerIndex=${playerSocket.data.playerIndex ?? -1}`);
       }
 
       // Send initial map state to each player individually with proper fog of war
@@ -792,6 +878,9 @@ io.on("connection", (socket) => {
           (s) => s.data.userId === player.id
         );
         if (playerSocket) {
+          // LOG: Socket-to-player mapping
+          console.log(`   Mapping: ${player.username} (gamePlayerIndex=${playerIndex}) → socket.playerIndex=${playerSocket.data.playerIndex}, userId match=${playerSocket.data.userId === player.id}`);
+          
           const personalizedCapitals = getPersonalizedCapitals(
             gameState.capitals,
             playerIndex,
@@ -804,6 +893,8 @@ io.on("connection", (socket) => {
             players: gameState.players,
             turn: gameState.turn,
           });
+        } else {
+          console.log(`   ❌ No socket found for player ${player.username} (${player.id})`);
         }
       });
 
@@ -849,6 +940,10 @@ io.on("connection", (socket) => {
           console.log(`   Game ${gameId} ended, winner: ${gameState.winner}`);
           io.to(gameId).emit("game_won", { winner: gameState.winner });
 
+          // Log final player state before reset
+          const socketsBeforeReset = await io.in(gameId).fetchSockets();
+          logPlayerRoster('GAME_END_BEFORE_RESET', gameId, gameState.players, socketsBeforeReset);
+
           // Store game data for replay/analysis before resetting
           const completedGame = {
             gameId,
@@ -872,24 +967,59 @@ io.on("connection", (socket) => {
           gameHistory.get(gameId)!.push(completedGame);
           console.log(`   📊 Game data stored for replay/analysis`);
 
-          // Clear ALL players' socket data so they need to rejoin (including bots)
+          // Store player info before reset for auto-rejoin
           const sockets = await io.in(gameId).fetchSockets();
+          const playersToRejoin: Array<{userId: string, username: string, isBot: boolean, socketId: string}> = [];
+          
+          console.log(`🧹 GAME END - Preparing ${sockets.length} sockets for next game`);
           for (const playerSocket of sockets) {
             if (
               playerSocket.data.playerIndex !== undefined &&
-              !playerSocket.data.isViewer
+              !playerSocket.data.isViewer &&
+              playerSocket.data.userId
             ) {
+              playersToRejoin.push({
+                userId: playerSocket.data.userId,
+                username: playerSocket.data.username,
+                isBot: isBot(playerSocket, playerSocket.data.userId, playerSocket.data.username),
+                socketId: playerSocket.id
+              });
               console.log(
-                `   🧹 Clearing player data for ${playerSocket.data.username}`
+                `   📝 Stored player for rejoin: ${playerSocket.data.username} (${playerSocket.data.userId})`
               );
+              // Clear playerIndex but keep userId and username
               delete playerSocket.data.playerIndex;
-              playerSocket.data.isViewer = true;
             }
           }
 
           // Reset the game state to clear player list
           game.reset();
           console.log(`   🔄 Game state reset - players list cleared`);
+          
+          // Auto-rejoin non-bot players to the fresh game
+          console.log(`   🔄 Auto-rejoining ${playersToRejoin.length} players to fresh game`);
+          for (const playerInfo of playersToRejoin) {
+            if (!playerInfo.isBot) {
+              const playerIndex = game.addPlayer(playerInfo.userId, playerInfo.username, playerInfo.isBot);
+              const socket = sockets.find(s => s.id === playerInfo.socketId);
+              if (socket && playerIndex >= 0) {
+                socket.data.playerIndex = playerIndex;
+                socket.data.isViewer = false;
+                console.log(`   ✅ Re-added ${playerInfo.username} as player ${playerIndex}`);
+                
+                logPlayerState('PLAYER_REJOINED_AFTER_RESET', gameId, {
+                  socketId: socket.id,
+                  userId: playerInfo.userId,
+                  username: playerInfo.username,
+                  playerIndex
+                });
+              }
+            }
+          }
+
+          // Log complete roster after reset
+          const socketsAfterReset = await io.in(gameId).fetchSockets();
+          logPlayerRoster('GAME_RESET_COMPLETE', gameId, game.getState().players, socketsAfterReset);
 
           // Remove all bots from this room
           botManager.removeAllBotsFromRoom(gameId);
@@ -899,8 +1029,23 @@ io.on("connection", (socket) => {
           gameHosts.delete(gameId);
           console.log(`   👑 Host cleared for game ${gameId}`);
 
-          // Send updated player list (should be empty now)
-          io.to(gameId).emit("player_joined", { players: [] });
+          // Send updated player list with each socket's playerIndex
+          const updatedSockets = await io.in(gameId).fetchSockets();
+          console.log(`   📤 Sending individual player_joined events to ${updatedSockets.length} sockets`);
+          for (const sock of updatedSockets) {
+            console.log(`      → ${sock.data.username}: yourPlayerIndex=${sock.data.playerIndex ?? -1}`);
+            sock.emit("player_joined", { 
+              players: game.getState().players,
+              yourPlayerIndex: sock.data.playerIndex ?? -1
+            });
+            
+            logPlayerState('PLAYER_JOINED_EVENT_SENT', gameId, {
+              socketId: sock.id,
+              userId: sock.data.userId,
+              username: sock.data.username,
+              playerIndex: sock.data.playerIndex ?? -1
+            }, { totalPlayers: game.getState().players.length });
+          }
           await sendGameInfo(gameId);
 
           // Assign new host after game cleanup
@@ -944,6 +1089,7 @@ io.on("connection", (socket) => {
               capitals: personalizedCapitals,
               players: gameState.players,
               turn: gameState.turn,
+              swampDrains: gameState.swampDrains,
             });
           }
         });
@@ -966,6 +1112,7 @@ io.on("connection", (socket) => {
             capitals: gameState.capitals, // Viewers see all capitals
             players: gameState.players,
             turn: gameState.turn,
+            swampDrains: gameState.swampDrains,
           });
         });
       }, 100);
@@ -1123,7 +1270,7 @@ io.on("connection", (socket) => {
 
   socket.on(
     "invite_bot",
-    (gameId: string, botType: "blob" | "arrow" | "spiral" | "titan") => {
+    async (gameId: string, botType: "blob" | "arrow" | "spiral" | "titan" | "observer" | "pipeline") => {
       console.log(` Bot invite request: gameId=${gameId}, botType=${botType}`);
 
       if (!games.has(gameId)) {
@@ -1144,6 +1291,9 @@ io.on("connection", (socket) => {
         timestamp: Date.now(),
         isSystem: true,
       });
+
+      // Send game_info to update host status and player list
+      await sendGameInfo(gameId);
     }
   );
 
@@ -1178,6 +1328,7 @@ io.on("connection", (socket) => {
 
     setTimeout(() => {
       game.endGame(-1); // No winner
+      socket.emit("game_end");
     }, 1000);
   });
 
@@ -1225,6 +1376,7 @@ io.on("connection", (socket) => {
       setTimeout(() => {
         console.log(`   Ending game ${gameId} - winner: ${winner.username}`);
         game.endGame(winner.index || 0);
+        socket.emit("game_end");
       }, 2000);
     } else if (remainingPlayers.length === 0) {
       // No players left - end game with no winner
@@ -1232,6 +1384,7 @@ io.on("connection", (socket) => {
       setTimeout(() => {
         console.log(`   Ending game ${gameId} - no players remaining`);
         game.endGame(-1);
+        socket.emit("game_end");
       }, 2000);
     }
 
@@ -1280,7 +1433,7 @@ io.on("connection", (socket) => {
     }
   });
 
-  socket.on("disconnect", () => {
+  socket.on("disconnect", async () => {
     const roomId = playerRooms.get(socket.id);
     console.log(
       `🎯 DISCONNECT START: socketId=${socket.id}, roomId=${roomId}, userId=${socket.data.userId}, username=${socket.data.username}`
@@ -1302,11 +1455,15 @@ io.on("connection", (socket) => {
           // Check if this is a bot and remove from bot manager (only if not already removed)
           if (userId && userId.startsWith("bot_")) {
             console.log(`🎯 DISCONNECT detected bot: ${userId}`);
-            const botType = userId.toLowerCase().includes("blob")
-              ? "blob"
-              : userId.toLowerCase().includes("arrow")
-              ? "arrow"
-              : null;
+            const lowerUserId = userId.toLowerCase();
+            const botType: "blob" | "arrow" | "spiral" | "titan" | "observer" | "pipeline" | null = 
+              lowerUserId.includes("blob") ? "blob" :
+              lowerUserId.includes("arrow") ? "arrow" :
+              lowerUserId.includes("spiral") ? "spiral" :
+              lowerUserId.includes("titan") ? "titan" :
+              lowerUserId.includes("observer") ? "observer" :
+              lowerUserId.includes("pipeline") ? "pipeline" :
+              null;
             console.log(`🎯 DISCONNECT determined botType: ${botType}`);
 
             if (botType) {
@@ -1337,9 +1494,21 @@ io.on("connection", (socket) => {
 
           game.removePlayer(userId);
 
+          // Update remaining sockets' playerIndex to match new game state
+          const updatedPlayers = game.getPlayers();
+          const socketsInRoom = await io.in(roomId).fetchSockets();
+          for (const sock of socketsInRoom) {
+            if (sock.data.userId) {
+              const playerInGame = updatedPlayers.find(p => p.id === sock.data.userId);
+              if (playerInGame) {
+                sock.data.playerIndex = playerInGame.index;
+              }
+            }
+          }
+
           // Broadcast updated player list
           io.to(roomId).emit("player_joined", {
-            players: game.getPlayers().map((p) => ({
+            players: updatedPlayers.map((p) => ({
               username: p.username,
               index: p.index,
               isBot: p.isBot,
@@ -1385,6 +1554,7 @@ io.on("connection", (socket) => {
                   `   Ending game ${roomId} - winner: ${winner.username}`
                 );
                 game.endGame(winner.index || 0);
+                socket.emit("game_end");
               }, 2000);
             }
           }
@@ -1465,6 +1635,7 @@ io.on("connection", (socket) => {
             );
             setTimeout(() => {
               game.endGame(-1);
+              socket.emit("game_end");
             }, 1000);
           }
         }

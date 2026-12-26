@@ -104,8 +104,33 @@ export abstract class BaseBot {
     const width = this.gameState.gameMap[0];
     const height = this.gameState.gameMap[1];
     const size = width * height;
-    const armies = this.gameState.gameMap.slice(2, size + 2);
-    const terrain = this.gameState.gameMap.slice(size + 2, size * 2 + 2);
+    
+    let offset = 2;
+    
+    // Skip cities
+    const citiesCount = this.gameState.gameMap[offset++];
+    offset += citiesCount;
+    
+    // Skip towers
+    const towersCount = this.gameState.gameMap[offset++];
+    offset += towersCount;
+    
+    // Skip strongholds: [count, tile1, tile2, tile3, tile4, owner, defense, ...]
+    const strongholdsCount = this.gameState.gameMap[offset++];
+    offset += strongholdsCount * 6; // Each stronghold has 6 values
+    
+    // Skip swamps: [regionCount, region1Length, ...region1Tiles, region2Length, ...region2Tiles, ...]
+    const swampsCount = this.gameState.gameMap[offset++];
+    for (let i = 0; i < swampsCount; i++) {
+      const regionLength = this.gameState.gameMap[offset++];
+      offset += regionLength;
+    }
+    
+    // Now read armies and terrain
+    const armies = this.gameState.gameMap.slice(offset, offset + size);
+    offset += size;
+    const terrain = this.gameState.gameMap.slice(offset, offset + size);
+    
     return { width, height, armies, terrain };
   }
 
@@ -206,8 +231,8 @@ export abstract class BaseBot {
         const priority = isCapital ? 6 : isCity ? 5 : 3;
         targets.push({ tile: adj, priority, armies: armies[adj] });
       }
-      // Neutral/fog territory - expansion
-      else if (targetTerrain === -1 || targetTerrain === -3) {
+      // Neutral/fog/swamp territory - expansion
+      else if (targetTerrain === -1 || targetTerrain === -3 || targetTerrain === -8) {
         targets.push({ tile: adj, priority: 2, armies: armies[adj] });
       }
       // Own territory - only if significantly weaker (consolidation)

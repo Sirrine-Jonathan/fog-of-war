@@ -172,20 +172,20 @@ export class TitanBot extends BaseBot {
     }
 
     const controlPercentage = ourTerritory / totalVisible;
+    const mapSize = this.gameState.width * this.gameState.height;
 
-    // DYNAMIC PHASE TRANSITIONS (per training recommendations)
-    // Switch to mid-game when ANY of these conditions met:
-    // 1. 40+ tiles captured (exponential foundation built)
-    // 2. City discovered nearby (strategic opportunity)
-    // 3. Enemy contact made (need defensive awareness)
-    // 4. Turn 50 reached (fallback threshold)
+    // DYNAMIC PHASE TRANSITIONS - scale with map size
+    // For tiny 10x10 (100 tiles): stay in early game longer
+    // For larger maps: transition earlier
+    const earlyGameTileThreshold = Math.floor(mapSize * 0.5); // 50% of map
+    const lateGameTurn = mapSize > 200 ? 150 : 200; // Later on small maps
 
     if (this.strategicPhase === "early") {
       if (
-        ourTerritory >= 40 ||
+        ourTerritory >= earlyGameTileThreshold ||
         this.citiesDiscovered.size > 0 ||
         hasEnemyContact ||
-        this.currentTurn >= 50
+        this.currentTurn >= 100
       ) {
         this.strategicPhase = "mid";
         console.log(
@@ -193,7 +193,7 @@ export class TitanBot extends BaseBot {
         );
       }
     } else if (this.strategicPhase === "mid") {
-      if (this.currentTurn >= 150 || controlPercentage >= 0.4) {
+      if (this.currentTurn >= lateGameTurn || controlPercentage >= 0.6) {
         this.strategicPhase = "late";
         console.log(
           `T${this.currentTurn} -> LATE GAME (control:${(
@@ -312,13 +312,7 @@ export class TitanBot extends BaseBot {
   }
 
   private earlyGameStrategy(): { from: number; to: number } | null {
-    // Early game: PURE expansion ONLY - NO distractions
-    // This is Iteration 3's winning formula: expand, expand, expand
-    // Cities can wait - every turn spent not expanding is exponential growth lost
-    const multifront = this.hyperspeedMultiFrontExpansion();
-    if (multifront) return multifront;
-
-    return null;
+    return this.hyperspeedMultiFrontExpansion();
   }
 
   private midGameStrategy(): { from: number; to: number } | null {
@@ -720,98 +714,94 @@ export class TitanBot extends BaseBot {
   private hyperspeedMultiFrontExpansion(): { from: number; to: number } | null {
     const { armies, terrain } = this.gameState;
 
-    // SIMPLIFIED EXPANSION (fix for army starvation)
-    // Remove frontier concept - iterate over ALL our tiles with >1 army
-    // This prevents tiles from getting stuck at 1 army unable to expand
+    // Get all frontier tiles (EXACTLY like Blob)
+    const frontierTiles: number[] = [];
+    for (let i = 0; i < terrain.length; i++) {
+      if (terrain[i] === this.gameState.playerIndex) {
+        const adjacent = this.getAdjacentTiles(i);
+        const hasUnexplored = adjacent.some(
+          (adj) => terrain[adj] === -1 || terrain[adj] === -3
+        );
+        if (hasUnexplored) {
+          frontierTiles.push(i);
+        }
+      }
+    }
 
+    if (frontierTiles.length === 0) return null;
+
+    // Calculate territory center (EXACTLY like Blob)
+    let sumX = 0, sumY = 0, count = 0;
+    for (let i = 0; i < terrain.length; i++) {
+      if (terrain[i] === this.gameState.playerIndex) {
+        const row = Math.floor(i / this.gameState.width);
+        const col = i % this.gameState.width;
+        sumX += col;
+        sumY += row;
+        count++;
+      }
+    }
+    const centerX = count > 0 ? sumX / count : this.gameState.width / 2;
+    const centerY = count > 0 ? sumY / count : this.gameState.height / 2;
+
+    // Score each expansion (EXACTLY like Blob)
     const expansions: Array<{
       from: number;
       to: number;
       score: number;
+      distance: number;
     }> = [];
 
-    // Clean up old entries in recentlyExpandedFrom (>10 turns ago)
-    for (const [tile, turn] of this.recentlyExpandedFrom.entries()) {
-      if (this.currentTurn - turn > 10) {
-        this.recentlyExpandedFrom.delete(tile);
-      }
-    }
+    for (const frontTile of frontierTiles) {
+      if (armies[frontTile] <= 1) continue;
 
-    // Iterate over ALL our tiles (not just frontier)
-    for (let i = 0; i < terrain.length; i++) {
-      // Skip tiles we don't own or tiles with insufficient armies
-      if (terrain[i] !== this.gameState.playerIndex || armies[i] <= 1) {
-        continue;
-      }
-
-      const adjacent = this.getAdjacentTiles(i);
-
+      const adjacent = this.getAdjacentTiles(frontTile);
       for (const adj of adjacent) {
-        // Only expand to empty/fog tiles
-        if (terrain[adj] !== -1 && terrain[adj] !== -3) {
-          continue;
+        if (
+          (terrain[adj] === -1 || terrain[adj] === -3) &&
+          !this.wouldCreateLoop(frontTile, adj)
+        ) {
+          const adjRow = Math.floor(adj / this.gameState.width);
+          const adjCol = adj % this.gameState.width;
+
+          const distFromCenter = Math.sqrt(
+            Math.pow(adjCol - centerX, 2) + Math.pow(adjRow - centerY, 2)
+          );
+
+          const adjOfAdj = this.getAdjacentTiles(adj);
+          const ourNeighbors = adjOfAdj.filter(
+            (tile) => terrain[tile] === this.gameState.playerIndex
+          ).length;
+          const fogNeighbors = adjOfAdj.filter(
+            (tile) => terrain[tile] === -3
+          ).length;
+
+          const score =
+            distFromCenter * 100 -
+            ourNeighbors * 50 +
+            fogNeighbors * 10 +
+            armies[frontTile];
+
+          expansions.push({
+            from: frontTile,
+            to: adj,
+            score,
+            distance: distFromCenter,
+          });
         }
-
-        // Skip if would create loop
-        if (this.wouldCreateLoop(i, adj)) {
-          continue;
-        }
-
-        // Calculate position metrics
-        const adjRow = Math.floor(adj / this.gameState.width);
-        const adjCol = adj % this.gameState.width;
-
-        // Distance from map center (not territory center)
-        const centerX = this.gameState.width / 2;
-        const centerY = this.gameState.height / 2;
-        const distFromCenter = Math.sqrt(
-          Math.pow(adjCol - centerX, 2) + Math.pow(adjRow - centerY, 2)
-        );
-
-        // Count our neighbors and fog neighbors
-        const adjOfAdj = this.getAdjacentTiles(adj);
-        const ourNeighbors = adjOfAdj.filter(
-          (tile) => terrain[tile] === this.gameState.playerIndex
-        ).length;
-        const fogNeighbors = adjOfAdj.filter(
-          (tile) => terrain[tile] === -3
-        ).length;
-
-        // BLOB'S EXACT FORMULA (proven to achieve ~95 tiles)
-        let score =
-          distFromCenter * 100 -
-          ourNeighbors * 50 +
-          fogNeighbors * 10 +
-          armies[i];
-
-        // CRITICAL FIX: Penalize tiles we recently expanded from
-        // This prevents repeatedly expanding from same tile (especially capital)
-        const lastExpandedTurn = this.recentlyExpandedFrom.get(i);
-        if (lastExpandedTurn !== undefined) {
-          const turnsSince = this.currentTurn - lastExpandedTurn;
-          if (turnsSince < 5) {
-            // Heavy penalty for recent expansions
-            score -= 500;
-          }
-        }
-
-        expansions.push({
-          from: i,
-          to: adj,
-          score,
-        });
       }
     }
 
-    if (expansions.length === 0) {
-      return null;
-    }
+    if (expansions.length === 0) return null;
 
-    // Sort by score (highest first)
-    expansions.sort((a, b) => b.score - a.score);
-
-    // Track that we're expanding from this tile
-    this.recentlyExpandedFrom.set(expansions[0].from, this.currentTurn);
+    // Sort EXACTLY like Blob
+    const avgDistance =
+      expansions.reduce((sum, e) => sum + e.distance, 0) / expansions.length;
+    expansions.sort((a, b) => {
+      const aDistDiff = Math.abs(a.distance - avgDistance);
+      const bDistDiff = Math.abs(b.distance - avgDistance);
+      return aDistDiff - bDistDiff || b.score - a.score;
+    });
 
     return { from: expansions[0].from, to: expansions[0].to };
   }

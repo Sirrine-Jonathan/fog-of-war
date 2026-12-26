@@ -1,19 +1,20 @@
 body {
   margin: 0;
-  padding: 0 20px;
+  padding: 0;
   font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
   background: linear-gradient(135deg, #121920 0%, #1a1a1a 100%);
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  align-items: center;
   height: 100svh;
+  overflow: hidden;
 }
 
 .mainRow {
   display: flex;
-  gap: 12px;
+  gap: 0;
   flex: 1;
+  position: relative;
 }
 
 h1 {
@@ -33,14 +34,27 @@ h4 {
   color: #121920;
   border-bottom: 2px solid #ffd700;
   padding-bottom: 5px;
+  margin-top: 0;
 }
 
 .header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
   display: flex;
   align-items: center;
   gap: 15px;
-  margin: 5px 0;
-  padding: 0 12px;
+  padding: 12px 20px;
+  background: rgba(15, 20, 25, 0.95);
+  backdrop-filter: blur(10px);
+  z-index: 100;
+  border-bottom: 2px solid #ffd700;
+  pointer-events: none;
+}
+
+.header > * {
+  pointer-events: auto;
 }
 
 .header h1 {
@@ -50,28 +64,37 @@ h4 {
 
 .fullDisplay {
   width: 100svw;
-  padding: 0 10px;
+  height: 100svh;
+  padding: 0;
   box-sizing: border-box;
-  flex: 1;
   display: flex;
   flex-direction: column;
+  position: relative;
 }
 
 /* Game controls collapsible */
 /* Sidebar styles */
 #gameControls {
-  display: flex;
+  display: none;
   flex-direction: column;
-  background: rgba(255, 255, 255, 0.95);
-  border-radius: 8px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+  background: rgba(255, 255, 255, 0.98);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
   backdrop-filter: blur(10px);
-  border: 2px solid #ffd700;
+  border-radius: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100vw;
+  max-width: 400px;
   height: 100%;
-  width: 400px;
   box-sizing: border-box;
-  position: relative;
-  transition: width 0.3s ease;
+  z-index: 200;
+  overflow-y: auto;
+}
+
+#gameControls.mobile-open {
+  display: flex;
 }
 
 #gameControls.collapsed {
@@ -167,9 +190,34 @@ h4 {
   color: white;
 }
 
+.buttons-row {
+  display: flex;
+  padding: 0 8px;
+  background: rgba(200, 200, 200, 0.5);
+  align-items: center;
+}
+
+.host-indicator {
+  display: none;
+  background: #e8f5e8;
+  padding: 8px;
+  margin-bottom: 10px;
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+.you-are-host {
+  border: 1px solid #4caf50;
+  color: #2e7d32;
+}
+
+.other-is-host {
+  border: 1px solid #bebebe;
+  color: #000000;
+  background: #f0f0f0;
+}
+
 .game-info {
-  margin-top: 15px;
-  padding-top: 15px;
   border-top: 1px solid rgba(255, 215, 0, 0.3);
 }
 
@@ -211,40 +259,39 @@ h4 {
 }
 
 .sidebar-toggle {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  background: #ffd700;
+  background: transparent;
   color: #121920;
-  border: none;
-  border-radius: 4px;
-  padding: 4px;
+  padding: 8px;
   cursor: pointer;
   z-index: 10;
-  transition: all 0.3s ease;
-  width: 24px;
-  height: 24px;
+  width: 40px;
+  height: 40px;
   display: flex;
   align-items: center;
   justify-content: center;
+  border: none;
+  border-radius: 50%;
+  margin-left: auto;
 }
 
-.sidebar-toggle svg {
-  width: 16px;
-  height: 16px;
+.sidebar-toggle img {
+  transition: all 0.3s ease;
+  width: 20px;
+  height: 20px;
 }
 
-.sidebar-toggle:hover {
-  background: #ffed4e;
-  transform: scale(1.1);
+.sidebar-toggle:hover img {
+  width: 25px;
+  height: 25px;
 }
 
 #sidebarContent {
   display: flex;
   flex-direction: column;
   height: 100%;
-  padding: 50px 15px 15px;
+  padding: 16px;
   box-sizing: border-box;
+  overflow: hidden;
 }
 
 #gameControls.collapsed #sidebarContent {
@@ -277,10 +324,17 @@ h4 {
   background: #e9e9e9;
 }
 
+#soundOptionCreditsLink {
+  color: #0066cc;
+  text-decoration: none;
+  font-size: 12px;
+}
+
 .sidebar-tab-content {
   display: none;
   flex: 1;
   overflow-y: auto;
+  max-height: calc(100% - 95px);
 }
 
 .sidebar-tab-content.active {
@@ -331,13 +385,7 @@ h4 {
 
 #gameCanvas {
   position: relative;
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  max-height: 100%;
-  overflow: hidden;
+  flex: 1;
 }
 
 #gameCanvas > div:first-child {
@@ -348,9 +396,7 @@ h4 {
 }
 
 #gameBoard {
-  border: 3px solid #ffd700;
-  border-radius: 8px;
-  box-shadow: 0 0 20px rgba(255, 215, 0, 0.3);
+  border-radius: 0;
   width: 100% !important;
   height: 100% !important;
   display: block;
@@ -449,7 +495,6 @@ ul.game-stats li {
   transform: none;
 }
 
-#startBtn,
 #overlayStartBtn {
   background: linear-gradient(135deg, #e74c3c 0%, #c0392b 100%);
   border: 3px solid #ffd700;
@@ -468,7 +513,6 @@ ul.game-stats li {
   margin: 20px auto 0;
 }
 
-#startBtn:hover,
 #overlayStartBtn:hover {
   background: linear-gradient(135deg, #c0392b 0%, #a93226 100%);
   box-shadow: 0 8px 25px rgba(231, 76, 60, 0.6);
@@ -580,7 +624,7 @@ input[type="text"]:focus {
   border-radius: 5px;
 }
 
-#joinControls #joinBtn {
+#joinControls button {
   padding: 6px 12px;
 }
 
@@ -717,16 +761,6 @@ input[type="text"]:focus {
   font-size: 12px;
 }
 
-@media (max-width: 768px) {
-  .players-table {
-    display: none;
-  }
-
-  .players-mobile-list {
-    display: block;
-  }
-}
-
 .players-table tr.current-player {
   background-color: #e8f5e8;
 }
@@ -772,24 +806,15 @@ input[type="text"]:focus {
   border-color: #bd2130;
 }
 
+.hidden {
+  display: none !important;
+}
+
 body.mobile-game-active,
 body.mobile-controls-active,
 body.mobile-chat-active {
   display: flex;
   flex-direction: column;
-}
-
-/* Force mobile styles when mobile classes are present */
-body.mobile-game-active .mobile-tab-bar,
-body.mobile-controls-active .mobile-tab-bar,
-body.mobile-chat-active .mobile-tab-bar {
-  display: flex !important;
-}
-
-body.mobile-game-active #headerActions,
-body.mobile-controls-active #headerActions,
-body.mobile-chat-active #headerActions {
-  gap: 6px;
 }
 
 body.mobile-game-active .header h1,
@@ -839,10 +864,6 @@ body.mobile-game-active #gameCanvas {
   margin: 0;
 }
 
-body.mobile-game-active #gameControls {
-  display: none !important;
-}
-
 /* Remove old chat positioning */
 
 body.mobile-game-active #chatSection {
@@ -885,7 +906,7 @@ body.mobile-controls-active #chatSection {
 #gameOverlay {
   position: absolute;
   top: 0;
-  left: 0;
+  left: 50%;
   right: 0;
   bottom: 0;
   display: flex;
@@ -894,6 +915,8 @@ body.mobile-controls-active #chatSection {
   align-items: center;
   z-index: 999;
   pointer-events: none;
+  width: 80%;
+  transform: translate(-50%);
 }
 
 #gameOverlay * {
@@ -925,24 +948,14 @@ body.mobile-controls-active #chatSection {
 
 #gameTitle {
   font-family: "Orbitron", monospace;
-  font-size: 48px;
+  font-size: 6em;
   font-weight: 900;
   color: #ffd700;
-  text-shadow: 4px 4px 2px rgba(0, 0, 0, 1);
-  margin: 0 0 30px 0;
+  text-shadow: 5px 5px 0px rgba(0, 0, 0, 1), -5px 5px 0px rgba(0, 0, 0, 1),
+    -5px -5px 0px rgba(0, 0, 0, 1), 5px -5px 0px rgba(0, 0, 0, 1);
+  margin: 0 15px 15px;
   text-align: center;
-  background: #0f1419;
-  padding: 30px 50px;
-  border-radius: 4px;
-  border: 2px solid #ffd700;
-}
-
-#headerActions {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  flex: 1;
-  gap: 12px;
+  letter-spacing: 3px;
 }
 
 #gameCanvas #gameOverOverlay {
@@ -978,15 +991,6 @@ body.mobile-controls-active #chatSection {
   color: white;
   text-align: center;
   margin-bottom: 20px;
-}
-
-/* Chat Tab - Show only chat */
-body.mobile-chat-active #gameCanvas {
-  display: none !important;
-}
-
-body.mobile-chat-active #gameControls {
-  display: none !important;
 }
 
 body.mobile-chat-active #chatSection {
@@ -1079,122 +1083,6 @@ body.mobile-game-active #gameCanvas > div:first-child {
   min-height: 0;
 }
 
-.mobile-tab-bar {
-  display: none;
-}
-
-/* Legacy media query for fallback */
-@media (max-width: 768px) {
-  #sidebarToggle {
-    display: none;
-  }
-
-  /* Mobile Tab Navigation */
-  .mobile-tab-bar {
-    display: flex;
-    padding: 0;
-    box-sizing: border-box;
-    gap: 6px;
-    width: 100svw;
-    margin-top: 6px;
-  }
-
-  .mobile-tab {
-    flex: 1;
-    padding: 0 12px;
-    background: linear-gradient(135deg, #34495e 0%, #121920 100%);
-    color: white;
-    border: 2px solid #ffd700;
-    border-bottom: none; /* Remove bottom border to be flush */
-    border-radius: 8px 8px 0 0; /* Only top corners rounded */
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.3s ease;
-    height: 100%; /* Fill the full 65px height */
-    min-height: 35px;
-    align-items: center;
-    justify-content: center;
-    pointer-events: auto; /* Ensure buttons are clickable */
-  }
-
-  /* First and last buttons extend to edges */
-  .mobile-tab:first-child {
-    margin-left: 0;
-    border-left: none; /* Remove left border */
-    border-radius: 0 8px 0 0; /* Only top-right corner */
-  }
-
-  .mobile-tab:last-child {
-    margin-right: 0;
-    border-right: none; /* Remove right border */
-    border-radius: 8px 0 0 0; /* Only top-left corner */
-  }
-
-  .mobile-tab.active {
-    background: linear-gradient(135deg, #ffd700 0%, #ffed4e 100%);
-    color: #121920;
-  }
-
-  .fullDisplay {
-    padding-bottom: calc(80px + env(safe-area-inset-bottom, 0));
-  }
-
-  .mainRow {
-    flex-direction: column;
-    flex: 1;
-  }
-
-  #gameCanvas {
-    width: 100vw;
-    margin: 0 -20px;
-  }
-
-  /* Mobile header buttons - circular with icons only */
-  #copyUrlBtn,
-  #installBtn {
-    width: 40px !important;
-    height: 40px !important;
-    border-radius: 50% !important;
-    padding: 0 !important;
-    margin-left: 0 !important;
-    margin-right: 0 !important;
-    min-width: 40px !important;
-    display: flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-  }
-
-  #copyUrlBtn .btn-text,
-  #installBtn .btn-text {
-    display: none !important;
-  }
-
-  #copyUrlBtn .btn-icon,
-  #installBtn .btn-icon {
-    display: block !important;
-    width: 20px !important;
-    height: 20px !important;
-  }
-
-  #gameBoard {
-    width: 100% !important;
-    height: 100% !important;
-    min-width: 0;
-    min-height: 0;
-    box-sizing: border-box;
-  }
-
-  #gameControls {
-    display: none;
-    margin-top: 20px;
-  }
-
-  #chatSection {
-    display: none;
-    margin-top: 20px;
-  }
-}
-
 /* Accordion Styles */
 .accordion-section {
   margin-bottom: 10px;
@@ -1258,22 +1146,11 @@ body.mobile-game-active #gameCanvas > div:first-child {
   display: none;
 }
 
-/* Hide desktop players list on mobile */
-@media (max-width: 768px) {
-  .players-list {
-    display: none !important;
-  }
-}
 /* Mobile-only accordion */
 .mobile-only {
   display: none;
 }
 
-@media (max-width: 768px) {
-  .mobile-only {
-    display: block;
-  }
-}
 /* Chat input styling */
 #chatInput {
   height: 80px;
@@ -1303,13 +1180,45 @@ body.mobile-game-active #gameCanvas > div:first-child {
 
 /* Zoom Controls */
 .zoom-controls {
-  position: absolute;
+  position: fixed;
   bottom: 20px;
   right: 20px;
   display: flex;
   flex-direction: column;
   gap: 10px;
   z-index: 10;
+}
+
+/* Hamburger Menu Button */
+.hamburger-menu-btn {
+  width: 40px;
+  height: 40px;
+  background: white;
+  border: 2px solid #e74c3c;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.hamburger-menu-btn img {
+  width: 20px;
+  height: 20px;
+}
+
+.hamburger-menu-btn:hover {
+  transform: scale(1.1);
+  box-shadow: 0 4px 12px rgba(231, 76, 60, 0.4);
+  background: #fffef7;
+  border-color: #c0392b;
+}
+
+.hamburger-menu-btn:active {
+  transform: scale(0.95);
 }
 
 .zoom-btn {
@@ -1341,25 +1250,134 @@ body.mobile-game-active #gameCanvas > div:first-child {
 
 /* Mobile adjustments - smaller but still usable (44px is Apple's recommended minimum touch target) */
 @media (max-width: 768px) {
+  .mobile-only {
+    display: block;
+  }
+
+  #gameTitle {
+    font-size: 5em;
+  }
+
   .zoom-controls {
-    bottom: 32px; /* Above mobile tab bar */
+    bottom: 16px;
     right: 16px;
     gap: 16px;
   }
 
-  .zoom-btn {
+  .zoom-btn,
+  .hamburger-menu-btn {
     width: 30px;
     height: 30px;
     font-size: 18px;
     border-width: 1.5px;
+  }
+
+  .hamburger-menu-btn img {
+    width: 16px;
+    height: 16px;
+  }
+
+  .mobile-tab {
+    flex: 1;
+    padding: 0 12px;
+    background: linear-gradient(135deg, #34495e 0%, #121920 100%);
+    color: white;
+    border: 2px solid #ffd700;
+    border-bottom: none; /* Remove bottom border to be flush */
+    border-radius: 8px 8px 0 0; /* Only top corners rounded */
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    height: 100%; /* Fill the full 65px height */
+    min-height: 35px;
+    align-items: center;
+    justify-content: center;
+    pointer-events: auto; /* Ensure buttons are clickable */
+  }
+
+  /* First and last buttons extend to edges */
+  .mobile-tab:first-child {
+    margin-left: 0;
+    border-left: none; /* Remove left border */
+    border-radius: 0 8px 0 0; /* Only top-right corner */
+  }
+
+  .mobile-tab:last-child {
+    margin-right: 0;
+    border-right: none; /* Remove right border */
+    border-radius: 8px 0 0 0; /* Only top-left corner */
+  }
+
+  .mobile-tab.active {
+    background: linear-gradient(135deg, #ffd700 0%, #ffed4e 100%);
+    color: #121920;
+  }
+
+  #gameCanvas {
+    width: 100svw;
+  }
+
+  #gameControls {
+    --leftOffset: 12px;
+    position: fixed;
+    z-index: 999;
+    top: 0;
+    left: var(--leftOffset);
+    width: calc(100vw - var(--leftOffset));
+    right: 0;
+    bottom: 0;
+    max-width: unset;
+  }
+
+  /* Mobile header buttons - circular with icons only */
+  #copyUrlBtn,
+  #installBtn {
+    width: 40px !important;
+    height: 40px !important;
+    border-radius: 50% !important;
+    padding: 0 !important;
+    min-width: 40px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+
+  #copyUrlBtn .btn-text,
+  #installBtn .btn-text {
+    display: none !important;
+  }
+
+  #copyUrlBtn .btn-icon,
+  #installBtn .btn-icon {
+    display: block !important;
+    width: 20px !important;
+    height: 20px !important;
+  }
+
+  #gameBoard {
+    width: 100% !important;
+    height: 100% !important;
+    min-width: 0;
+    min-height: 0;
+    box-sizing: border-box;
+  }
+
+  /* Don't override display here - let mobile-open class control it */
+  #gameControls:not(.mobile-open) {
+    display: none;
+  }
+
+  #chatSection {
+    display: none;
+    margin-top: 20px;
   }
 }
 
 /* Toast System */
 #toastContainer {
   position: fixed;
-  top: 20px;
-  right: 20px;
+  bottom: 20px;
+  left: 20px;
   z-index: 1000;
   display: flex;
   flex-direction: column;
@@ -1372,7 +1390,7 @@ body.mobile-game-active #gameCanvas > div:first-child {
   padding: 12px 16px;
   border-radius: 4px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-  transform: translateX(100%);
+  transform: translateY(100%);
   animation: slideIn 0.3s ease forwards;
   max-width: 300px;
   word-wrap: break-word;
@@ -1392,15 +1410,16 @@ body.mobile-game-active #gameCanvas > div:first-child {
 
 @keyframes slideIn {
   to {
-    transform: translateX(0);
+    transform: translateY(0);
   }
 }
 
 @keyframes slideOut {
   to {
-    transform: translateX(100%);
+    transform: translateY(100%);
   }
 }
+
 /* Options Tab Styles */
 .option-label {
   display: flex;
@@ -1454,4 +1473,34 @@ body.mobile-game-active #gameCanvas > div:first-child {
 
 .sound-option:has(input:disabled) {
   opacity: 0.5;
+}
+
+.options-section {
+  margin-top: 20px;
+  padding-top: 15px;
+  border-top: 1px solid #ddd;
+}
+
+.options-section.first-non-hidden {
+  margin-top: 0;
+  border-top: none;
+}
+
+.game-mode-label {
+  display: block;
+  width: max-content;
+  white-space: nowrap;
+}
+
+.game-mode-select {
+  width: 100%;
+  padding: 8px;
+  border-radius: 4px;
+  border: 1px solid #ccc;
+}
+
+.game-mode-description {
+  font-size: 12px;
+  color: #666;
+  margin-top: 8px;
 }

@@ -1,4 +1,4 @@
-import { BlobBot, ArrowBot, SpiralBot, TitanBot } from "./bots";
+import { BlobBot, ArrowBot, SpiralBot, TitanBot, ObserverBot, PipelineBot } from "./bots";
 
 export class BotManager {
   private bots: Map<string, any> = new Map();
@@ -9,7 +9,7 @@ export class BotManager {
   }
 
   inviteBot(
-    botType: "blob" | "arrow" | "spiral" | "titan",
+    botType: "blob" | "arrow" | "spiral" | "titan" | "observer" | "pipeline",
     gameRoom: string
   ): string {
     const botKey = `${botType}_${gameRoom}`;
@@ -28,6 +28,10 @@ export class BotManager {
       bot = new SpiralBot("Spiral", gameRoom, this.serverUrl);
     } else if (botType === "titan") {
       bot = new TitanBot("Titan", gameRoom, this.serverUrl);
+    } else if (botType === "observer") {
+      bot = new ObserverBot("Observer", gameRoom, this.serverUrl);
+    } else if (botType === "pipeline") {
+      bot = new PipelineBot("Pipeline", gameRoom, this.serverUrl);
     }
 
     this.bots.set(botKey, bot);
@@ -35,7 +39,7 @@ export class BotManager {
   }
 
   hasBot(
-    botType: "blob" | "arrow" | "spiral" | "titan",
+    botType: "blob" | "arrow" | "spiral" | "titan" | "observer" | "pipeline",
     gameRoom: string
   ): boolean {
     const botKey = `${botType}_${gameRoom}`;
@@ -46,7 +50,7 @@ export class BotManager {
     return exists;
   }
 
-  removeBot(botType: "blob" | "arrow" | "spiral" | "titan", gameRoom: string) {
+  removeBot(botType: "blob" | "arrow" | "spiral" | "titan" | "observer" | "pipeline", gameRoom: string) {
     const botKey = `${botType}_${gameRoom}`;
     const bot = this.bots.get(botKey);
 
@@ -72,6 +76,8 @@ export class BotManager {
     this.removeBot("arrow", gameRoom);
     this.removeBot("spiral", gameRoom);
     this.removeBot("titan", gameRoom);
+    this.removeBot("observer", gameRoom);
+    this.removeBot("pipeline", gameRoom);
   }
 
   cleanup() {

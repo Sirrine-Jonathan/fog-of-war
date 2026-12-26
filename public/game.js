@@ -14,18 +14,24 @@ const appColors = {
   darkSlate: "#34495e",
 };
 
-// Colors for players (supports up to 10 players)
+// Colors for players
 const playerColors = [
-  "#ff6b6b", // Red
-  "#4ecdc4", // Teal
-  "#45b7d1", // Blue
-  "#96ceb4", // Green
-  "#feca57", // Yellow
-  "#ff9ff3", // Pink
-  "#54a0ff", // Light Blue
+  "#f44949", // Red
   "#5f27cd", // Purple
-  "#00d2d3", // Cyan
-  "#ff6348", // Orange
+  "#4ecdc4", // Teal
+  "#ef6add", // Pink
+  "#feca57", // Yellow
+  "#119b33", // Green
+  "#2654eb", // Blue
+  "#f27a1f", // Orange
+  "#f79c9c", // Light Red
+  "#9174c9", // Light Purple
+  "#98d1cd", // Light Teal
+  "#e3a9db", // Light Pink
+  "#f8dc9e", // Light Yellow
+  "#8cc59a", // Light Green
+  "#a5b3e2", // Light Blue
+  "#d1a17c", // Light Orange
 ];
 
 // Simplified tiling animation using existing canvas
@@ -258,12 +264,13 @@ let camera = {
   x: 0,
   y: 0,
   zoom: 1,
-  minZoom: 0.5, // Will be calculated dynamically
-  maxZoom: 2,
+  minZoom: 0.3, // Will be calculated dynamically
+  maxZoom: 3,
   targetX: 0,
   targetY: 0,
   smoothing: 0.1,
 };
+let needsInitialCentering = false;
 
 // Auto-center camera when canvas is larger than game
 function centerCameraIfNeeded() {
@@ -291,19 +298,13 @@ function initializeCamera() {
 
   // Set initial zoom based on device type
   if (isMobile) {
-    // Mobile: Start at 1.2x for comfortable tap size
     camera.zoom = 1.2;
   } else {
-    // Desktop: Start zoomed out to see full map
     camera.zoom = calculateMinZoom();
   }
 
-  // Center the camera
-  centerCameraIfNeeded();
-
-  // Update targets
-  camera.targetX = camera.x;
-  camera.targetY = camera.y;
+  // Flag that we need to center on capital when it arrives
+  needsInitialCentering = true;
 }
 
 // Calculate dynamic minimum zoom to fit entire map
@@ -477,6 +478,43 @@ function drawCityIcon(ctx, x, y, size, color = "#FF6347") {
   }
 }
 
+function drawStrongholdPart(ctx, x, y, size, partIndex, color = "#8B4513") {
+  // Draw 1/4 of a fortress across 4 tiles
+  // partIndex: 0=top-left, 1=top-right, 2=bottom-left, 3=bottom-right
+  ctx.fillStyle = color;
+  ctx.strokeStyle = "#654321";
+  ctx.lineWidth = 2;
+
+  const wallThickness = size * 0.15;
+  
+  switch (partIndex) {
+    case 0: // Top-left: left wall + top wall
+      ctx.fillRect(x, y, wallThickness, size);
+      ctx.fillRect(x, y, size, wallThickness);
+      ctx.strokeRect(x, y, wallThickness, size);
+      ctx.strokeRect(x, y, size, wallThickness);
+      break;
+    case 1: // Top-right: top wall + right wall
+      ctx.fillRect(x, y, size, wallThickness);
+      ctx.fillRect(x + size - wallThickness, y, wallThickness, size);
+      ctx.strokeRect(x, y, size, wallThickness);
+      ctx.strokeRect(x + size - wallThickness, y, wallThickness, size);
+      break;
+    case 2: // Bottom-left: left wall + bottom wall
+      ctx.fillRect(x, y, wallThickness, size);
+      ctx.fillRect(x, y + size - wallThickness, size, wallThickness);
+      ctx.strokeRect(x, y, wallThickness, size);
+      ctx.strokeRect(x, y + size - wallThickness, size, wallThickness);
+      break;
+    case 3: // Bottom-right: right wall + bottom wall
+      ctx.fillRect(x + size - wallThickness, y, wallThickness, size);
+      ctx.fillRect(x, y + size - wallThickness, size, wallThickness);
+      ctx.strokeRect(x + size - wallThickness, y, wallThickness, size);
+      ctx.strokeRect(x, y + size - wallThickness, size, wallThickness);
+      break;
+  }
+}
+
 // Helper function to convert hex color to RGB
 function hexToRgb(hex) {
   const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
@@ -501,7 +539,9 @@ function getLuminance(r, g, b) {
 // Get contrasting color (black or white) for given RGB
 function getContrastColor(r, g, b) {
   const luminance = getLuminance(r, g, b);
-  return luminance > 0.5 ? "#000000" : "#FFFFFF";
+  // Use threshold of 0.3 for good contrast across game colors
+  // Colors with luminance > 0.3 should use black text
+  return luminance > 0.3 ? "#000000" : "#FFFFFF";
 }
 
 // Darken a hex color by a percentage
@@ -519,10 +559,26 @@ function darkenColor(hex, percent = 20) {
     .padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
 }
 
+// Lighten a hex color by a percentage
+function lightenColor(hex, percent = 20) {
+  const rgb = hexToRgb(hex);
+  if (!rgb) return hex;
+
+  const factor = percent / 100;
+  const r = Math.round(rgb.r + (255 - rgb.r) * factor);
+  const g = Math.round(rgb.g + (255 - rgb.g) * factor);
+  const b = Math.round(rgb.b + (255 - rgb.b) * factor);
+
+  return `#${r.toString(16).padStart(2, "0")}${g
+    .toString(16)
+    .padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
+}
+
 let isDragging = false;
 let lastMouseX = 0;
 let lastMouseY = 0;
 let hasPanned = false; // Track if we actually moved during drag
+let panAnimationFrame = null;
 
 let gameState = null;
 let selectedTile = null;
@@ -535,6 +591,7 @@ let playerCapitals = new Map(); // Track each player's starting position
 let lastUsername = ""; // Remember last used username
 let currentUserId = ""; // Track current user ID
 let isHost = false;
+let isPreviewMode = false;
 let hostSocketId = null;
 let isEliminated = false;
 let playerSocketMap = new Map(); // playerIndex -> socketId
@@ -582,61 +639,12 @@ function checkIsMobile() {
 const isMobile = checkIsMobile();
 let currentMobileTab = "game";
 
-function initMobileTabs() {
-  if (!isMobile) {
-    return;
-  }
-
-  const tabBar = document.getElementById("mobileTabBar");
-  const gameTab = document.getElementById("gameTab");
-  const controlsTab = document.getElementById("controlsTab");
-  const chatTab = document.getElementById("chatTab");
-
-  document.body.classList.add("mobile-game-active");
-
-  if (gameTab) gameTab.addEventListener("click", () => switchMobileTab("game"));
-  if (controlsTab)
-    controlsTab.addEventListener("click", () => switchMobileTab("controls"));
-  if (chatTab) chatTab.addEventListener("click", () => switchMobileTab("chat"));
-}
-
-function switchMobileTab(tab) {
-  if (!isMobile) return;
-
-  // Remove all active classes
-  document.body.classList.remove(
-    "mobile-game-active",
-    "mobile-controls-active",
-    "mobile-chat-active"
-  );
-  document
-    .querySelectorAll(".mobile-tab")
-    .forEach((t) => t.classList.remove("active"));
-
-  // Add new active class
-  document.body.classList.add(`mobile-${tab}-active`);
-  document.getElementById(`${tab}Tab`).classList.add("active");
-
-  currentMobileTab = tab;
-
-  // Resize canvas if switching to game tab
-  if (tab === "game") {
-    setTimeout(() => {
-      resizeCanvas();
-      drawGame();
-    }, 100);
-  }
-}
-
 // Connect as viewer initially, then try auto-rejoin
 socket.emit("set_username", "viewer_" + Date.now(), "Viewer");
 socket.emit("join_private", roomId, "viewer_" + Date.now());
 
 // No persistence - users must manually rejoin after refresh
 setTimeout(attemptAutoRejoin, 100); // Small delay to ensure connection
-
-// Initialize mobile tabs
-initMobileTabs();
 
 // Initialize accordion and mobile/desktop controls
 initAccordion();
@@ -687,17 +695,60 @@ function initAccordion() {
 }
 
 socket.on("game_start", (data) => {
+  console.log(
+    `[PLAYER_STATE] ${JSON.stringify({
+      timestamp: new Date().toISOString(),
+      event: "GAME_START_RECEIVED",
+      gameId: roomId,
+      dataPlayerIndex: data.playerIndex,
+      currentPlayerIndex: playerIndex,
+      isEliminated,
+      gameStartedBefore: gameStarted,
+    })}`
+  );
+
   // Play game start sound
   soundManager.play("gameStart");
-
-  // Reset tower processing tracking for new game
-  processedTowers.clear();
+  closeMobileControls();
 
   // Clear discovered state for new game
   clearState();
 
+  // Reset elimination state for new game
+  isEliminated = false;
+
+  // Reset game ended flag for new game
+  gameEnded = false;
+
+  // Disable game mode select when game starts
+  const gameModeSelect = document.getElementById("gameModeSelect");
+  if (gameModeSelect) {
+    gameModeSelect.disabled = true;
+  }
+  const boardSizeSelect = document.getElementById("boardSizeSelect");
+  if (boardSizeSelect) boardSizeSelect.disabled = true;
+  const cityDensitySelect = document.getElementById("cityDensitySelect");
+  if (cityDensitySelect) cityDensitySelect.disabled = true;
+  const mountainDensitySelect = document.getElementById(
+    "mountainDensitySelect"
+  );
+  if (mountainDensitySelect) mountainDensitySelect.disabled = true;
+  const towerDensitySelect = document.getElementById("towerDensitySelect");
+  if (towerDensitySelect) towerDensitySelect.disabled = true;
+  const swampDensitySelect = document.getElementById("swampDensitySelect");
+  if (swampDensitySelect) swampDensitySelect.disabled = true;
+
   if (data.mapData) {
     gameState = parseMapData(data.mapData);
+
+    // Strongholds are always visible - add to discovered tiles immediately
+    if (gameState.strongholds) {
+      gameState.strongholds.forEach((stronghold) => {
+        stronghold.tiles.forEach((tile) => {
+          discoveredTiles.add(tile);
+        });
+      });
+    }
 
     // Log all player positions
     gameState.terrain.forEach((terrain, index) => {
@@ -712,12 +763,14 @@ socket.on("game_start", (data) => {
   document.getElementById("gameEndNotification").style.display = "none"; // Hide notification
   document.getElementById("gameBoard").style.display = "block"; // Show canvas
   playerIndex = data.playerIndex !== undefined ? data.playerIndex : -1;
+  console.log(`🎮 CLIENT game_start set playerIndex to:`, playerIndex);
   gameStarted = true;
+  console.log(`🎮 CLIENT game_start set gameStarted to: true`);
 
   // Hide PWA install button when game starts
   document.getElementById("installBtn").style.display = "none";
 
-  // Initialize camera for new game
+  // Initialize camera for new game (zoom only, centering happens after capitals arrive)
   initializeCamera();
 
   // Stop animation when game starts
@@ -741,10 +794,42 @@ socket.on("game_info", (data) => {
   // Update host status based on server data
   isHost = data.hostSocketId === socket.id;
 
+  // Show/hide game options based on host status
+  const gameOptionsSection = document.querySelector(".game-options-section");
+  if (gameOptionsSection && isHost) {
+    gameOptionsSection.classList.remove("hidden");
+  } else if (gameOptionsSection) {
+    gameOptionsSection.classList.add("hidden");
+  }
+
+  let foundFirst = false;
+  const optionSections = document.querySelectorAll(".options-section");
+  for (const element of optionSections) {
+    if (!element.classList.contains("hidden") && !foundFirst) {
+      element.classList.add("first-non-hidden");
+      foundFirst = true;
+    } else {
+      element.classList.remove("first-non-hidden");
+    }
+  }
+
   // Show/hide host indicator
   const hostIndicator = document.getElementById("hostIndicator");
   if (hostIndicator) {
-    hostIndicator.style.display = isHost ? "block" : "none";
+    if (isHost) {
+      hostIndicator.innerText =
+        "You are the host - you can start the game and manage players";
+      hostIndicator.style.display = "block";
+      hostIndicator.classList.add("you-are-host");
+      hostIndicator.classList.remove("other-is-host");
+    } else if (data.hostName) {
+      hostIndicator.innerText = `${data.hostName} is the host`;
+      hostIndicator.classList.remove("you-are-host");
+      hostIndicator.classList.add("other-is-host");
+      hostIndicator.style.display = "block";
+    } else {
+      hostIndicator.style.display = "none";
+    }
   }
 
   // Update player socket mapping
@@ -763,6 +848,7 @@ function updateButtonVisibility() {
   const joinControls = document.getElementById("joinControls");
   const gameOverlay = document.getElementById("gameOverlay");
   const overlayStartBtn = document.getElementById("overlayStartBtn");
+  const inlineStartBtn = document.getElementById("startBtn");
   const joinBtn = document.getElementById("joinBtn");
   const leaveBtn = document.getElementById("leaveBtn");
   const abandonBtn = document.getElementById("abandonBtn");
@@ -770,6 +856,7 @@ function updateButtonVisibility() {
 
   if (gameStarted) {
     // Game is active - hide join/leave controls and overlay, show abandon for players
+    isPreviewMode = false;
     joinControls.style.display = "none";
     if (gameOverlay) gameOverlay.style.display = "none";
 
@@ -821,6 +908,12 @@ function updateButtonVisibility() {
   if (overlayStartBtn2) {
     overlayStartBtn2.style.display = canStart ? "block" : "none";
   }
+
+  if (inlineStartBtn && canStart) {
+    inlineStartBtn.classList.remove("hidden");
+  } else {
+    inlineStartBtn.classList.add("hidden");
+  }
 }
 
 socket.on("joined_as_player", (data) => {
@@ -829,7 +922,38 @@ socket.on("joined_as_player", (data) => {
 });
 
 socket.on("player_joined", (data) => {
+  console.log(
+    `[PLAYER_STATE] ${JSON.stringify({
+      timestamp: new Date().toISOString(),
+      event: "PLAYER_JOINED_RECEIVED",
+      gameId: roomId,
+      yourPlayerIndex: data.yourPlayerIndex,
+      currentPlayerIndex: playerIndex,
+      playersCount: data.players?.length,
+      playersList: data.players?.map((p) => ({
+        username: p.username,
+        index: p.index,
+        eliminated: p.eliminated,
+      })),
+    })}`
+  );
+
   players = data.players;
+
+  // Server tells us our playerIndex when we're rejoined
+  if (data.yourPlayerIndex !== undefined) {
+    console.log(
+      `[PLAYER_STATE] ${JSON.stringify({
+        timestamp: new Date().toISOString(),
+        event: "PLAYER_INDEX_RESTORED",
+        gameId: roomId,
+        oldPlayerIndex: playerIndex,
+        newPlayerIndex: data.yourPlayerIndex,
+      })}`
+    );
+    playerIndex = data.yourPlayerIndex;
+    isEliminated = false;
+  }
 
   // Check if current player is eliminated
   if (playerIndex >= 0 && players[playerIndex]?.eliminated) {
@@ -868,7 +992,12 @@ socket.on("connect", () => {
 
   // Attempt to rejoin only if we were previously in an active game
   if (playerIndex >= 0 && lastUsername && gameStarted) {
-    const userId = "human_" + Date.now();
+    // Reuse the same userId from localStorage so server recognizes us
+    let userId = localStorage.getItem("userId");
+    if (!userId) {
+      userId = "human_" + Date.now();
+      localStorage.setItem("userId", userId);
+    }
     socket.emit("set_username", userId, lastUsername);
     socket.emit("join_private", roomId, userId);
   }
@@ -887,30 +1016,74 @@ socket.on("game_already_started", () => {
   socket.emit("join_as_viewer", { gameId: currentGameId });
 });
 
-socket.on("game_won", (data) => {
-  gameStarted = false;
-  const winnerName = players[data.winner]?.username || "Unknown";
+function handleGameEnd() {
+  console.log(
+    `[PLAYER_STATE] ${JSON.stringify({
+      timestamp: new Date().toISOString(),
+      event: "GAME_END_CLIENT",
+      gameId: roomId,
+      playerIndex,
+      wasEliminated: isEliminated,
+    })}`
+  );
 
-  // Show PWA install button again when game ends (if not already prompted)
+  gameStarted = false;
+  gameEnded = true;
+
+  // Re-enable game mode select when game ends
+  const gameModeSelect = document.getElementById("gameModeSelect");
+  if (gameModeSelect) {
+    gameModeSelect.disabled = false;
+  }
+  const boardSizeSelect = document.getElementById("boardSizeSelect");
+  if (boardSizeSelect) boardSizeSelect.disabled = false;
+  const cityDensitySelect = document.getElementById("cityDensitySelect");
+  if (cityDensitySelect) cityDensitySelect.disabled = false;
+  const mountainDensitySelect = document.getElementById(
+    "mountainDensitySelect"
+  );
+  if (mountainDensitySelect) mountainDensitySelect.disabled = false;
+  const towerDensitySelect = document.getElementById("towerDensitySelect");
+  if (towerDensitySelect) towerDensitySelect.disabled = false;
+  const swampDensitySelect = document.getElementById("swampDensitySelect");
+  if (swampDensitySelect) swampDensitySelect.disabled = false;
+
+  // Hide game-only UI elements
+  const elementsHiddenOutsideGame =
+    document.querySelectorAll(".hideOutsideGame");
+  for (const element of elementsHiddenOutsideGame) {
+    element.classList.add("hidden");
+  }
+
+  // Show PWA install button (if not already prompted)
   if (!localStorage.getItem("pwa-install-prompted")) {
     document.getElementById("installBtn").style.display = "inline-block";
   }
 
-  // Clear stale capital data to prevent data integrity issues
+  // Clear stale data
   playerCapitals.clear();
+  clearState();
 
-  // Start animation when game ends
-  startAnimation();
-
-  // Show consolidated game over overlay with stats
-  showGameOverWithStats(winnerName, data);
-
-  // Reset player state for humans (bots will auto-rejoin)
-  playerIndex = -1;
+  // Don't reset playerIndex - it should remain stable between games
+  // playerIndex stays as-is so server can auto-rejoin us
   selectedTile = null;
   document.getElementById("gameStarted").textContent = "Game Ended";
 
+  // Start animation
+  startAnimation();
+
+  // Update UI
+  updateVisibleTiles();
   updateButtonVisibility();
+  drawGame();
+}
+
+socket.on("game_won", (data) => {
+  handleGameEnd();
+  if (data && data.winner !== undefined && players[data.winner]) {
+    const winnerName = players[data.winner].username || "Unknown";
+    showGameOverWithStats(winnerName, data);
+  }
 });
 
 socket.on("attack_result", (data) => {
@@ -990,6 +1163,15 @@ socket.on("game_update", (data) => {
 
     gameState = parseMapData(patchedMap);
 
+    // Strongholds are always visible - add to discovered tiles
+    if (gameState.strongholds) {
+      gameState.strongholds.forEach((stronghold) => {
+        stronghold.tiles.forEach((tile) => {
+          discoveredTiles.add(tile);
+        });
+      });
+    }
+
     // Log all player positions
     gameState.terrain.forEach((terrain, index) => {
       if (terrain >= 0) {
@@ -999,6 +1181,30 @@ socket.on("game_update", (data) => {
     // Update players data if provided
     if (data.players) {
       gameState.players = data.players;
+    }
+
+    // Handle swamp drains - show -1 popup
+    if (data.swampDrains && data.swampDrains.length > 0) {
+      data.swampDrains.forEach((drain) => {
+        // Only show for current player's tiles or if viewer
+        if (playerIndex < 0 || drain.player === playerIndex) {
+          playerAttackDisplay.set(drain.tile, {
+            startTime: Date.now(),
+            value: 1,
+            type: "defense",
+          });
+        }
+      });
+    }
+
+    // Update game mode if provided
+    if (data.gameMode) {
+      gameState.gameMode = data.gameMode;
+      const select = document.getElementById("gameModeSelect");
+      if (select) {
+        select.value = data.gameMode;
+      }
+      updateGameModeDisplay(data.gameMode);
     }
 
     // Update turn if provided
@@ -1051,6 +1257,25 @@ socket.on("game_update", (data) => {
         console.warn(
           `🚨 Data integrity issue: ${invalidCount} invalid capital positions received`
         );
+      }
+
+      // Center camera on player's capital at game start
+      if (needsInitialCentering && playerIndex >= 0) {
+        const capitalPos = validatedCapitals[playerIndex];
+        if (capitalPos >= 0) {
+          const row = Math.floor(capitalPos / gameState.width);
+          const col = capitalPos % gameState.width;
+          
+          const tileWorldX = (col * 35 + 17.5) * camera.zoom;
+          const tileWorldY = (row * 35 + 17.5) * camera.zoom;
+          
+          camera.x = tileWorldX - canvas.width / 2;
+          camera.y = tileWorldY - canvas.height / 2;
+          
+          camera.targetX = camera.x;
+          camera.targetY = camera.y;
+          needsInitialCentering = false;
+        }
       }
     }
 
@@ -1150,16 +1375,13 @@ socket.on("territoryCaptured", () => {
 });
 
 socket.on("game_end", (data) => {
-  gameEnded = true;
+  handleGameEnd();
 
-  // Start animation when game ends
-  startAnimation();
-
-  // Show the existing end game notification
+  // Show notification with winner info
   const notification = document.getElementById("gameEndNotification");
   const gameEndText = document.getElementById("gameEndText");
 
-  if (data.winner) {
+  if (data?.winner) {
     gameEndText.textContent = `🏆 ${data.winner.username} wins!`;
     gameEndText.style.color = "#4CAF50";
   } else {
@@ -1168,10 +1390,6 @@ socket.on("game_end", (data) => {
   }
 
   notification.style.display = "block";
-
-  clearState();
-  updateVisibleTiles();
-  drawGame();
 });
 
 function updateTurnDisplay() {
@@ -1261,8 +1479,9 @@ function updateVisibleTiles() {
 
   visibleTiles.clear();
 
-  // Viewers and eliminated players see everything
-  if (playerIndex < 0 || isEliminated) {
+  // Viewers, eliminated players, AND players between games see everything
+  if (playerIndex < 0 || isEliminated || !gameStarted) {
+    console.log(`🌫️ CLIENT No fog: showing all tiles`);
     for (let i = 0; i < gameState.terrain.length; i++) {
       visibleTiles.add(i);
     }
@@ -1271,6 +1490,16 @@ function updateVisibleTiles() {
 
   // Add discovered tiles (permanently visible)
   discoveredTiles.forEach((tile) => visibleTiles.add(tile));
+
+  // Strongholds are always visible to all players (no fog)
+  if (gameState.strongholds) {
+    gameState.strongholds.forEach((stronghold) => {
+      stronghold.tiles.forEach((tile) => {
+        visibleTiles.add(tile);
+        discoveredTiles.add(tile); // Permanently discovered
+      });
+    });
+  }
 
   // Active players see fog of war
   for (let i = 0; i < gameState.terrain.length; i++) {
@@ -1305,9 +1534,26 @@ function updateVisibleTiles() {
           processedTowers.add(i);
         }
       } else {
-        // Regular tiles provide adjacent vision
-        const adjacent = getAdjacentTiles(i);
-        adjacent.forEach((adj) => visibleTiles.add(adj));
+        // Check if this is part of an owned stronghold for extended vision
+        if (gameState.strongholds) {
+          const ownedStronghold = gameState.strongholds.find(
+            (s) => s.owner === playerIndex && s.tiles.includes(i)
+          );
+          if (ownedStronghold) {
+            // Owned stronghold provides 3-tile radius vision from center
+            const centerTile = ownedStronghold.tiles[0]; // Use top-left as reference
+            const strongholdVision = getTilesInRadius(centerTile, 3);
+            strongholdVision.forEach((tile) => visibleTiles.add(tile));
+          } else {
+            // Regular tiles provide adjacent vision
+            const adjacent = getAdjacentTiles(i);
+            adjacent.forEach((adj) => visibleTiles.add(adj));
+          }
+        } else {
+          // Regular tiles provide adjacent vision
+          const adjacent = getAdjacentTiles(i);
+          adjacent.forEach((adj) => visibleTiles.add(adj));
+        }
       }
     }
   }
@@ -1388,14 +1634,52 @@ function patch(old, diff) {
 function parseMapData(mapData) {
   const width = mapData[0];
   const height = mapData[1];
+  const citiesCount = mapData[2];
+  let offset = 3;
+  const cities = mapData.slice(offset, offset + citiesCount);
+  offset += citiesCount;
+  const towersCount = mapData[offset];
+  offset++;
+  const lookoutTowers = mapData.slice(offset, offset + towersCount);
+  offset += towersCount;
+  
+  // Parse strongholds: [count, tile1, tile2, tile3, tile4, owner, defense, ...]
+  const strongholdsCount = mapData[offset];
+  offset++;
+  const strongholds = [];
+  for (let i = 0; i < strongholdsCount; i++) {
+    const tiles = [
+      mapData[offset],
+      mapData[offset + 1],
+      mapData[offset + 2],
+      mapData[offset + 3]
+    ];
+    const owner = mapData[offset + 4];
+    const defense = mapData[offset + 5];
+    strongholds.push({ tiles, owner, defense });
+    offset += 6;
+  }
+  
+  // Parse swamps: [regionCount, region1Length, ...region1Tiles, region2Length, ...region2Tiles, ...]
+  const swampsCount = mapData[offset];
+  offset++;
+  const swamps = [];
+  for (let i = 0; i < swampsCount; i++) {
+    const regionLength = mapData[offset];
+    offset++;
+    const region = mapData.slice(offset, offset + regionLength);
+    swamps.push(region);
+    offset += regionLength;
+  }
+  
   const size = width * height;
-  const armies = mapData.slice(2, size + 2);
-  const terrain = mapData.slice(size + 2, size + 2 + size);
-  const towerDefense = mapData.slice(size + 2 + size, size + 2 + size + size);
-  const ghostTerrain = mapData.slice(
-    size + 2 + size + size,
-    size + 2 + size + size + size
-  );
+  const armies = mapData.slice(offset, offset + size);
+  offset += size;
+  const terrain = mapData.slice(offset, offset + size);
+  offset += size;
+  const towerDefense = mapData.slice(offset, offset + size);
+  offset += size;
+  const ghostTerrain = mapData.slice(offset, offset + size);
 
   return {
     width,
@@ -1405,14 +1689,19 @@ function parseMapData(mapData) {
     towerDefense,
     ghostTerrain,
     capitals: [],
+    cities,
+    lookoutTowers,
+    strongholds,
+    swamps,
   };
 }
 
 function setSelectedTile(tileIndex) {
   selectedTile = tileIndex;
-  if (tileIndex !== null) {
-    updateCamera();
-  }
+  // Camera follow disabled - manual panning only
+  // if (tileIndex !== null) {
+  //   updateCamera();
+  // }
   drawGame();
 }
 
@@ -1611,7 +1900,8 @@ function drawGame() {
     }
 
     // Check if tile is visible to current player (or show all if game ended)
-    const isVisible = playerIndex < 0 || visibleTiles.has(i) || gameEnded;
+    const isVisible =
+      isPreviewMode || playerIndex < 0 || visibleTiles.has(i) || gameEnded;
 
     if (!isVisible) {
       // Draw fog of war with multidimensional shimmer wave
@@ -1666,27 +1956,87 @@ function drawGame() {
       const isCity = gameState.cities && gameState.cities.includes(i);
       const isTower =
         gameState.lookoutTowers && gameState.lookoutTowers.includes(i);
+      
+      // Check if this tile is part of a stronghold
+      let strongholdInfo = null;
+      if (gameState.strongholds) {
+        for (let s = 0; s < gameState.strongholds.length; s++) {
+          const stronghold = gameState.strongholds[s];
+          const tileIndex = stronghold.tiles.indexOf(i);
+          if (tileIndex !== -1) {
+            strongholdInfo = { stronghold, partIndex: tileIndex };
+            break;
+          }
+        }
+      }
+
+      let tileBaseColor = emptyColor; // Track the base color for contrast calculation
 
       if (terrain === -2) {
         // Mountain
         ctx.fillStyle = mountainColor;
+        tileBaseColor = mountainColor;
+      } else if (terrain === -8) {
+        // Swamp - medium green with texture similar to fog
+        const time = Date.now() * 0.0005;
+        const wave1 = Math.sin(time + (row + col) * 0.3) * 0.5 + 0.5;
+        const wave2 = Math.sin(time * 0.8 + (row - col) * 0.25) * 0.5 + 0.5;
+        const shimmer = (wave1 + wave2) / 2 * 0.1;
+        
+        const swampGradient = ctx.createLinearGradient(x, y, x, y + tileSize);
+        const opacity1 = 0.85 + shimmer;
+        const opacity2 = 0.95 + shimmer;
+        swampGradient.addColorStop(0, `rgba(60, 100, 60, ${opacity1})`); // Medium green
+        swampGradient.addColorStop(1, `rgba(45, 85, 45, ${opacity2})`); // Slightly darker green
+        ctx.fillStyle = swampGradient;
+        tileBaseColor = "#3C643C";
+      } else if (strongholdInfo) {
+        // Stronghold tile - show player color if owned, brown if neutral
+        if (terrain >= 0) {
+          const baseColor = playerColors[terrain];
+          tileBaseColor = baseColor;
+          ctx.fillStyle = baseColor;
+        } else {
+          ctx.fillStyle = "#8B4513"; // Brown for neutral stronghold
+          tileBaseColor = "#8B4513";
+        }
       } else if (isCity) {
-        // City (captured or neutral)
-        // Cities keep their red gradient appearance whether captured or neutral
-        const gradient = ctx.createLinearGradient(
-          x,
-          y,
-          x + tileSize,
-          y + tileSize
-        );
-        gradient.addColorStop(0, "#FF6347"); // Tomato
-        gradient.addColorStop(0.3, "#FFB6C1"); // Light pink
-        gradient.addColorStop(0.7, "#CD5C5C"); // Indian red
-        gradient.addColorStop(1, "#A0522D"); // Sienna
-        ctx.fillStyle = gradient;
+        // City - show player color with shiny gradient if owned, red if neutral
+        if (terrain >= 0) {
+          // Owned city - use player color with shiny gradient
+          const baseColor = playerColors[terrain];
+          tileBaseColor = baseColor;
+          const gradient = ctx.createLinearGradient(
+            x,
+            y,
+            x + tileSize,
+            y + tileSize
+          );
+          // Create shiny effect with lighter and darker shades
+          gradient.addColorStop(0, lightenColor(baseColor, 40));
+          gradient.addColorStop(0.3, lightenColor(baseColor, 20));
+          gradient.addColorStop(0.7, baseColor);
+          gradient.addColorStop(1, darkenColor(baseColor, 20));
+          ctx.fillStyle = gradient;
+        } else {
+          // Neutral city - red gradient
+          tileBaseColor = "#CD5C5C";
+          const gradient = ctx.createLinearGradient(
+            x,
+            y,
+            x + tileSize,
+            y + tileSize
+          );
+          gradient.addColorStop(0, "#FF6347"); // Tomato
+          gradient.addColorStop(0.3, "#FFB6C1"); // Light pink
+          gradient.addColorStop(0.7, "#CD5C5C"); // Indian red
+          gradient.addColorStop(1, "#A0522D"); // Sienna
+          ctx.fillStyle = gradient;
+        }
       } else if (isTower) {
         // Lookout Tower (captured or neutral)
         // Towers keep their blue gradient appearance whether captured or neutral
+        tileBaseColor = "#4682B4";
         const gradient = ctx.createLinearGradient(
           x,
           y,
@@ -1700,6 +2050,12 @@ function drawGame() {
         ctx.fillStyle = gradient;
       } else if (terrain >= 0) {
         // Player owned
+        // Check if this tile is in a swamp region
+        const isSwampTile = gameState.swamps && gameState.swamps.some(region => region.includes(i));
+        
+        // Get base player color for this tile
+        const baseColor = playerColors[terrain] || emptyColor;
+        
         // Check if this is a capital tile
         const isCapital =
           (gameState.capitals &&
@@ -1707,6 +2063,7 @@ function drawGame() {
           discoveredEnemyCapitals.has(i);
         if (isCapital && terrain === playerIndex) {
           // Player's capital gets gold gradient
+          tileBaseColor = "#DAA520";
           const gradient = ctx.createLinearGradient(
             x,
             y,
@@ -1720,6 +2077,7 @@ function drawGame() {
           ctx.fillStyle = gradient;
         } else if (isCapital) {
           // Enemy capitals get silver gradient
+          tileBaseColor = "#A9A9A9";
           const gradient = ctx.createLinearGradient(
             x,
             y,
@@ -1733,19 +2091,37 @@ function drawGame() {
           ctx.fillStyle = gradient;
         } else {
           // Regular tiles use player color
-          const baseColor = playerColors[terrain] || emptyColor;
           // Darken tiles that have only 1 army
           if (gameState.armies[i] === 1) {
-            ctx.fillStyle = darkenColor(baseColor, 15);
+            tileBaseColor = darkenColor(baseColor, 15);
+            ctx.fillStyle = tileBaseColor;
           } else {
+            tileBaseColor = baseColor;
             ctx.fillStyle = baseColor;
           }
+        }
+        
+        // If this is a swamp tile, add player color dots (like footprints)
+        if (isSwampTile) {
+          ctx.fillRect(x, y, tileSize, tileSize);
+          // Add small dots of player color
+          ctx.fillStyle = baseColor;
+          const dotSize = tileSize * 0.15;
+          const spacing = tileSize * 0.35;
+          // Draw 4 dots in a pattern
+          ctx.beginPath();
+          ctx.arc(x + spacing, y + spacing, dotSize, 0, Math.PI * 2);
+          ctx.arc(x + tileSize - spacing, y + spacing, dotSize, 0, Math.PI * 2);
+          ctx.arc(x + spacing, y + tileSize - spacing, dotSize, 0, Math.PI * 2);
+          ctx.arc(x + tileSize - spacing, y + tileSize - spacing, dotSize, 0, Math.PI * 2);
+          ctx.fill();
         }
       } else if (
         gameState.capitals &&
         Object.values(gameState.capitals).includes(i)
       ) {
         // Enemy capital on neutral/empty tile (discovered but not currently owned)
+        tileBaseColor = "#A9A9A9";
         const gradient = ctx.createLinearGradient(
           x,
           y,
@@ -1759,6 +2135,7 @@ function drawGame() {
         ctx.fillStyle = gradient;
       } else if (discoveredEnemyCapitals.has(i)) {
         // Previously discovered enemy capital (permanently visible)
+        tileBaseColor = "#A9A9A9";
         const gradient = ctx.createLinearGradient(
           x,
           y,
@@ -1777,15 +2154,31 @@ function drawGame() {
         if (ghostColor) {
           const rgb = hexToRgb(ghostColor);
           ctx.fillStyle = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.3)`;
+          tileBaseColor = ghostColor;
         } else {
           ctx.fillStyle = emptyColor;
+          tileBaseColor = emptyColor;
         }
       } else {
         // Empty
         ctx.fillStyle = emptyColor;
+        tileBaseColor = emptyColor;
       }
 
       ctx.fillRect(x, y, tileSize, tileSize);
+
+      // Add silver inset border for owned cities
+      if (isCity && terrain >= 0) {
+        const borderWidth = 2;
+        ctx.strokeStyle = "#C0C0C0"; // Silver
+        ctx.lineWidth = borderWidth;
+        ctx.strokeRect(
+          x + borderWidth / 2,
+          y + borderWidth / 2,
+          tileSize - borderWidth,
+          tileSize - borderWidth
+        );
+      }
 
       // Add shine effect for capitals only (validate terrain and capital data)
       const isAnyCapital =
@@ -1867,7 +2260,11 @@ function drawGame() {
       const iconX = x + (tileSize - iconSize) / 2;
       const iconY = y + (tileSize - iconSize) / 2;
 
-      if (isTower && terrain < 0) {
+      if (strongholdInfo) {
+        // Draw stronghold fortress part
+        const color = terrain >= 0 ? "#654321" : "#8B4513";
+        drawStrongholdPart(ctx, x, y, tileSize, strongholdInfo.partIndex, color);
+      } else if (isTower && terrain < 0) {
         // Draw tower icon only on neutral towers
         const towerColor = getContrastColor(65, 105, 225); // Royal blue background
         drawTowerIcon(ctx, iconX, iconY, iconSize, towerColor);
@@ -1878,9 +2275,10 @@ function drawGame() {
       }
 
       // Draw army count or special tile defense
-      if (gameState.armies[i] > 0 && !(isCity || isTower)) {
+      if (gameState.armies[i] > 0 && !(isCity || isTower || strongholdInfo)) {
         // Only show army count for non-special tiles
-        ctx.fillStyle = terrain === -2 ? "white" : "black";
+        const rgb = hexToRgb(tileBaseColor);
+        ctx.fillStyle = rgb ? getContrastColor(rgb.r, rgb.g, rgb.b) : "black";
         ctx.font = `bold ${Math.max(
           10,
           12 * camera.zoom
@@ -1893,11 +2291,12 @@ function drawGame() {
         );
       } else if (
         gameState.armies[i] > 0 &&
-        (isCity || isTower) &&
+        (isCity || isTower || strongholdInfo) &&
         terrain >= 0
       ) {
         // Captured special tiles show army count
-        ctx.fillStyle = "black";
+        const rgb = hexToRgb(tileBaseColor);
+        ctx.fillStyle = rgb ? getContrastColor(rgb.r, rgb.g, rgb.b) : "black";
         ctx.font = `bold ${Math.max(
           10,
           12 * camera.zoom
@@ -1908,7 +2307,7 @@ function drawGame() {
           x + tileSize / 2,
           y + tileSize / 2 + 3 * camera.zoom
         );
-      } else if ((isTower || isCity) && terrain < 0) {
+      } else if ((isTower || isCity || strongholdInfo) && terrain < 0) {
         // Handle neutral special tile defense display (only when attacked)
         const defenseDisplay = specialTileDefenseDisplay.get(i);
 
@@ -2018,6 +2417,40 @@ function drawGame() {
       ctx.strokeRect(x, y, tileSize, tileSize);
       ctx.shadowBlur = 0;
     }
+  }
+
+  // Draw stronghold defense numbers in center of neutral strongholds
+  if (gameState.strongholds) {
+    gameState.strongholds.forEach((stronghold) => {
+      if (stronghold.owner === -1 && stronghold.defense > 0) {
+        // Calculate center position between the 4 tiles
+        const topLeft = stronghold.tiles[0];
+        const row = Math.floor(topLeft / gameState.width);
+        const col = topLeft % gameState.width;
+        
+        const centerX = (col * 35 + 35) * camera.zoom; // Between left and right tiles
+        const centerY = (row * 35 + 35) * camera.zoom; // Between top and bottom tiles
+        
+        // Check if center is visible
+        if (
+          centerX >= camera.x &&
+          centerX <= camera.x + canvas.width &&
+          centerY >= camera.y &&
+          centerY <= camera.y + canvas.height
+        ) {
+          ctx.fillStyle = "#FFFFFF";
+          ctx.strokeStyle = "#000000";
+          ctx.lineWidth = 3;
+          ctx.font = `bold ${Math.max(16, 20 * camera.zoom)}px 'Courier New', monospace`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          
+          const text = stronghold.defense.toString();
+          ctx.strokeText(text, centerX, centerY);
+          ctx.fillText(text, centerX, centerY);
+        }
+      }
+    });
   }
 
   // Restore context
@@ -2357,34 +2790,18 @@ canvas.addEventListener("mousemove", (e) => {
 
     camera.x -= deltaX;
     camera.y -= deltaY;
-
-    // Update target to current position when manually dragging
     camera.targetX = camera.x;
     camera.targetY = camera.y;
-
-    // Auto-center if canvas is larger than map
-    centerCameraIfNeeded();
-
-    // Clamp camera to map bounds only if map is larger than canvas
-    if (gameState) {
-      const mapWidth = gameState.width * 35 * camera.zoom;
-      const mapHeight = gameState.height * 35 * camera.zoom;
-
-      if (mapWidth > canvas.width) {
-        camera.x = Math.max(0, Math.min(camera.x, mapWidth - canvas.width));
-      }
-      if (mapHeight > canvas.height) {
-        camera.y = Math.max(0, Math.min(camera.y, mapHeight - canvas.height));
-      }
-
-      camera.targetX = camera.x;
-      camera.targetY = camera.y;
-    }
 
     lastMouseX = e.clientX;
     lastMouseY = e.clientY;
 
-    drawGame();
+    if (!panAnimationFrame) {
+      panAnimationFrame = requestAnimationFrame(() => {
+        drawGame();
+        panAnimationFrame = null;
+      });
+    }
   } else if (isDragging && !e.shiftKey) {
     // Stop dragging if shift is released
     isDragging = false;
@@ -2434,24 +2851,6 @@ canvas.addEventListener("wheel", (e) => {
     // Adjust camera to keep mouse position fixed
     camera.x = worldX * camera.zoom - mouseX;
     camera.y = worldY * camera.zoom - mouseY;
-
-    // Update targets to current position
-    camera.targetX = camera.x;
-    camera.targetY = camera.y;
-
-    // Auto-center if canvas is larger than map
-    centerCameraIfNeeded();
-
-    // Clamp camera to map bounds only if map is larger than canvas
-    const mapWidth = gameState.width * 35 * camera.zoom;
-    const mapHeight = gameState.height * 35 * camera.zoom;
-
-    if (mapWidth > canvas.width) {
-      camera.x = Math.max(0, Math.min(camera.x, mapWidth - canvas.width));
-    }
-    if (mapHeight > canvas.height) {
-      camera.y = Math.max(0, Math.min(camera.y, mapHeight - canvas.height));
-    }
 
     camera.targetX = camera.x;
     camera.targetY = camera.y;
@@ -2548,27 +2947,15 @@ canvas.addEventListener("touchmove", (e) => {
       camera.targetX = camera.x;
       camera.targetY = camera.y;
 
-      // Clamp to bounds
-      const mapWidth = gameState.width * 35 * camera.zoom;
-      const mapHeight = gameState.height * 35 * camera.zoom;
-
-      // Auto-center if canvas is larger than map
-      centerCameraIfNeeded();
-
-      // Only clamp if map is larger than canvas
-      if (mapWidth > canvas.width) {
-        camera.x = Math.max(0, Math.min(camera.x, mapWidth - canvas.width));
-      }
-      if (mapHeight > canvas.height) {
-        camera.y = Math.max(0, Math.min(camera.y, mapHeight - canvas.height));
-      }
-
-      camera.targetX = camera.x;
-      camera.targetY = camera.y;
-
       lastPanX = currentX;
       lastPanY = currentY;
-      drawGame();
+      
+      if (!panAnimationFrame) {
+        panAnimationFrame = requestAnimationFrame(() => {
+          drawGame();
+          panAnimationFrame = null;
+        });
+      }
     }
   } else if (touches.length === 2 && newTouches.length === 2) {
     // Pinch zoom
@@ -2879,18 +3266,19 @@ function calculatePlayerStats() {
 function updatePlayersList() {
   const playersDiv = document.getElementById("players");
   const playersList = document.querySelector(".players-list");
+  const numberOfPlayers = document.querySelector("#numberOfPlayers");
   playersDiv.innerHTML = "";
   const stats = calculatePlayerStats();
+
+  numberOfPlayers.innerText = ` (${players.length || 0})`;
 
   // Show/hide players list and mobile game stats based on whether there are players
   // Check players array directly since stats might be empty before game starts
   if (!players || players.length === 0) {
     playersList.classList.add("empty");
-    hideMobilePlayersAccordion();
     return;
   } else {
     playersList.classList.remove("empty");
-    updateMobilePlayersAccordion();
   }
 
   // Create table
@@ -3138,6 +3526,7 @@ document.addEventListener("DOMContentLoaded", () => {
   document
     .getElementById("overlayStartBtn")
     .addEventListener("click", startGame);
+  document.getElementById("startBtn").addEventListener("click", startGame);
   document
     .getElementById("overlayStartBtn2")
     .addEventListener("click", startGame);
@@ -3220,7 +3609,14 @@ function joinAsPlayer() {
   }
 
   lastUsername = username; // Remember this username
-  currentUserId = "human_" + Date.now();
+  
+  // Reuse or create persistent userId
+  currentUserId = localStorage.getItem("userId");
+  if (!currentUserId) {
+    currentUserId = "human_" + Date.now();
+    localStorage.setItem("userId", currentUserId);
+  }
+  
   socket.emit("set_username", currentUserId, username);
   socket.emit("join_private", roomId, currentUserId);
 }
@@ -3269,7 +3665,13 @@ function endBotGame() {
 }
 
 function startGame() {
+  const elementsHiddenOutsideGame =
+    document.querySelectorAll(".hideOutsideGame");
+  for (const element of elementsHiddenOutsideGame) {
+    element.classList.remove("hidden");
+  }
   socket.emit("set_force_start", roomId, true);
+  closeMobileControls();
 }
 
 function copyGameUrl() {
@@ -3505,64 +3907,6 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 });
 
-function updateMobilePlayersAccordion() {
-  if (!isMobile) return;
-
-  const mobileAccordion = document.querySelector(".mobile-only");
-  const mobilePlayersDiv = document.getElementById("mobilePlayersAccordion");
-
-  if (!players || players.length === 0) {
-    mobileAccordion.style.display = "none";
-    return;
-  }
-
-  mobileAccordion.style.display = "block";
-  mobilePlayersDiv.innerHTML = "";
-
-  // Create simplified mobile player list
-  const playersList = document.createElement("div");
-  playersList.className = "mobile-players-simple";
-
-  players.forEach((player, index) => {
-    const playerDiv = document.createElement("div");
-    playerDiv.className = "mobile-player-item";
-
-    if (player.eliminated) {
-      playerDiv.classList.add("eliminated-player");
-    }
-
-    const stats = calculatePlayerStats();
-    const playerStats = stats[player.index] || { tiles: 0, armies: 0 };
-
-    const playerIsClient = player.index === playerIndex;
-    const playerSocketId = playerSocketMap.get(player.index);
-    const isHostPlayer = playerSocketId === hostSocketId;
-
-    const playerColor = playerIsClient ? playerColors[player.index] : "#000";
-
-    playerDiv.innerHTML = `
-            <span style="color: ${playerColor}; font-weight: 600;">${
-      isHostPlayer ? "👑 " : ""
-    }${player.username}${player.isBot ? " (Bot)" : ""}</span>
-            <span style="color: #666; font-size: 12px;">
-                ${playerStats.tiles} tiles, ${playerStats.armies} armies
-            </span>
-        `;
-
-    playersList.appendChild(playerDiv);
-  });
-
-  mobilePlayersDiv.appendChild(playersList);
-}
-
-function hideMobilePlayersAccordion() {
-  if (!isMobile) return;
-
-  const mobileAccordion = document.querySelector(".mobile-only");
-  if (mobileAccordion) {
-    mobileAccordion.style.display = "none";
-  }
-}
 // Zoom control functions
 function zoomIn() {
   if (!gameState) return;
@@ -3584,21 +3928,6 @@ function zoomIn() {
     camera.zoom = newZoom;
     camera.x = worldX * camera.zoom - centerX;
     camera.y = worldY * camera.zoom - centerY;
-    camera.targetX = camera.x;
-    camera.targetY = camera.y;
-
-    centerCameraIfNeeded();
-
-    const mapWidth = gameState.width * 35 * camera.zoom;
-    const mapHeight = gameState.height * 35 * camera.zoom;
-
-    if (mapWidth > canvas.width) {
-      camera.x = Math.max(0, Math.min(camera.x, mapWidth - canvas.width));
-    }
-    if (mapHeight > canvas.height) {
-      camera.y = Math.max(0, Math.min(camera.y, mapHeight - canvas.height));
-    }
-
     camera.targetX = camera.x;
     camera.targetY = camera.y;
 
@@ -3626,21 +3955,6 @@ function zoomOut() {
     camera.zoom = newZoom;
     camera.x = worldX * camera.zoom - centerX;
     camera.y = worldY * camera.zoom - centerY;
-    camera.targetX = camera.x;
-    camera.targetY = camera.y;
-
-    centerCameraIfNeeded();
-
-    const mapWidth = gameState.width * 35 * camera.zoom;
-    const mapHeight = gameState.height * 35 * camera.zoom;
-
-    if (mapWidth > canvas.width) {
-      camera.x = Math.max(0, Math.min(camera.x, mapWidth - canvas.width));
-    }
-    if (mapHeight > canvas.height) {
-      camera.y = Math.max(0, Math.min(camera.y, mapHeight - canvas.height));
-    }
-
     camera.targetX = camera.x;
     camera.targetY = camera.y;
 
@@ -3797,10 +4111,11 @@ function resizeCanvas() {
     canvas.style.width = containerWidth + "px";
     canvas.style.height = containerHeight + "px";
 
+    // Camera follow disabled - manual panning only
     // Center on active tile when canvas size changes
-    if (gameStarted && selectedTile !== null) {
-      updateCamera();
-    }
+    // if (gameStarted && selectedTile !== null) {
+    //   updateCamera();
+    // }
     drawGame();
   }
 }
@@ -3809,23 +4124,39 @@ function resizeCanvas() {
 window.addEventListener("load", resizeCanvas);
 window.addEventListener("resize", resizeCanvas);
 
-// Sidebar toggle and tab functions
-function toggleSidebar() {
-  const headerGearButton = document.getElementById("headerGearButton");
+// Mobile controls toggle function
+function toggleMobileControls() {
   const gameControls = document.getElementById("gameControls");
 
-  // Toggle visibility between header gear icon and gameControls
-  if (gameControls.style.display === "none") {
-    // Show sidebar, hide header gear
-    gameControls.style.display = "flex";
-    headerGearButton.style.display = "none";
-  } else {
-    // Hide sidebar, show header gear
-    gameControls.style.display = "none";
-    headerGearButton.style.display = "flex";
+  if (!gameControls) {
+    console.error("gameControls element not found");
+    return;
   }
 
-  // Resize canvas after sidebar animation completes
+  // Toggle mobile-open class
+  if (gameControls.classList.contains("mobile-open")) {
+    gameControls.classList.remove("mobile-open");
+  } else {
+    gameControls.classList.add("mobile-open");
+  }
+
+  // Resize canvas after animation completes
+  setTimeout(() => {
+    resizeCanvas();
+  }, 300);
+}
+
+function closeMobileControls() {
+  const gameControls = document.getElementById("gameControls");
+
+  if (!gameControls) {
+    console.error("gameControls element not found");
+    return;
+  }
+
+  gameControls.classList.remove("mobile-open");
+
+  // Resize canvas after animation completes
   setTimeout(() => {
     resizeCanvas();
   }, 300);
@@ -3849,6 +4180,30 @@ function switchSidebarTab(tabName) {
   // Initialize options tab when first opened
   if (tabName === "options") {
     initializeOptionsTab();
+    // Enable preview mode if host and game not started
+    if (isHost && !gameStarted) {
+      isPreviewMode = true;
+      stopAnimation();
+      updateOverlayVisibility();
+      socket.emit("request_preview", roomId);
+    }
+  } else {
+    // Disable preview mode when leaving options tab
+    if (isPreviewMode) {
+      isPreviewMode = false;
+      startAnimation();
+      updateOverlayVisibility();
+    }
+  }
+
+  const joinControls = document.querySelector("#joinControls");
+  const playersList = document.querySelector(".players-list");
+  if (tabName !== "gameInfo") {
+    joinControls.classList.add("hidden");
+    playersList.classList.add("hidden");
+  } else {
+    joinControls.classList.remove("hidden");
+    playersList.classList.remove("hidden");
   }
 }
 
@@ -3911,7 +4266,8 @@ function deselectAllSounds() {
 }
 
 // Make functions globally accessible
-window.toggleSidebar = toggleSidebar;
+window.toggleMobileControls = toggleMobileControls;
+window.closeMobileControls = closeMobileControls;
 window.switchSidebarTab = switchSidebarTab;
 window.toggleSoundOption = toggleSoundOption;
 window.selectAllSounds = selectAllSounds;
@@ -3977,3 +4333,152 @@ function addRippleListeners() {
     createRipple(x, y, "big");
   });
 }
+
+function updateOverlayVisibility() {
+  const gameOverlay = document.getElementById("gameOverlay");
+  if (gameOverlay) {
+    gameOverlay.style.display = isPreviewMode || gameStarted ? "none" : "flex";
+  }
+}
+
+// Game mode management
+function changeGameMode() {
+  const select = document.getElementById("gameModeSelect");
+  const mode = select.value;
+  socket.emit("set_game_mode", roomId, mode);
+  updateGameModeDisplay(mode);
+}
+
+function changeBoardSize() {
+  const select = document.getElementById("boardSizeSelect");
+  console.log("📐 Client: Changing board size to:", select.value);
+  socket.emit("set_game_options", roomId, { boardSize: select.value });
+  if (isPreviewMode) {
+    socket.emit("request_preview", roomId);
+  }
+}
+
+function changeCityDensity() {
+  const select = document.getElementById("cityDensitySelect");
+  socket.emit("set_game_options", roomId, { cityDensity: select.value });
+  if (isPreviewMode) {
+    socket.emit("request_preview", roomId);
+  }
+}
+
+function changeMountainDensity() {
+  const select = document.getElementById("mountainDensitySelect");
+  socket.emit("set_game_options", roomId, { mountainDensity: select.value });
+  if (isPreviewMode) {
+    socket.emit("request_preview", roomId);
+  }
+}
+
+function changeTowerDensity() {
+  const select = document.getElementById("towerDensitySelect");
+  socket.emit("set_game_options", roomId, { towerDensity: select.value });
+  if (isPreviewMode) {
+    socket.emit("request_preview", roomId);
+  }
+}
+
+let swampDensityDebounce = null;
+
+function changeSwampDensity() {
+  const select = document.getElementById("swampDensitySelect");
+  const valueDisplay = document.getElementById("swampDensityValue");
+  if (valueDisplay) valueDisplay.textContent = select.value;
+  
+  // Clear existing timeout
+  if (swampDensityDebounce) {
+    clearTimeout(swampDensityDebounce);
+  }
+  
+  // Debounce the actual update by 500ms
+  swampDensityDebounce = setTimeout(() => {
+    socket.emit("set_game_options", roomId, { swampDensity: parseInt(select.value) });
+    if (isPreviewMode) {
+      socket.emit("request_preview", roomId);
+    }
+  }, 500);
+}
+
+function updateGameModeDisplay(mode) {
+  const display = document.getElementById("gameModeDisplay");
+  console.log("Updating game mode display:", mode, "Element found:", !!display);
+  if (display) {
+    display.textContent = mode === "conquest" ? "Conquest" : "Elimination";
+  }
+}
+
+socket.on("game_mode_changed", (mode) => {
+  const select = document.getElementById("gameModeSelect");
+  if (select) {
+    select.value = mode;
+  }
+  updateGameModeDisplay(mode);
+});
+
+socket.on("game_options_changed", (options) => {
+  const boardSizeSelect = document.getElementById("boardSizeSelect");
+  const cityDensitySelect = document.getElementById("cityDensitySelect");
+  const mountainDensitySelect = document.getElementById(
+    "mountainDensitySelect"
+  );
+  const towerDensitySelect = document.getElementById("towerDensitySelect");
+  const swampDensitySelect = document.getElementById("swampDensitySelect");
+  const swampDensityValue = document.getElementById("swampDensityValue");
+
+  if (boardSizeSelect) boardSizeSelect.value = options.boardSize;
+  if (cityDensitySelect) cityDensitySelect.value = options.cityDensity;
+  if (mountainDensitySelect)
+    mountainDensitySelect.value = options.mountainDensity;
+  if (towerDensitySelect) towerDensitySelect.value = options.towerDensity;
+  if (swampDensitySelect) swampDensitySelect.value = options.swampDensity;
+  if (swampDensityValue) swampDensityValue.textContent = options.swampDensity;
+});
+
+socket.on("preview_state", (data) => {
+  console.log("📥 Client: Received preview_state", {
+    isPreviewMode,
+    hasMapData: !!data.mapData,
+    mapDataLength: data.mapData?.length
+  });
+  if (isPreviewMode && data.mapData) {
+    gameState = parseMapData(data.mapData);
+    console.log("📐 Client: Parsed game state", {
+      width: gameState.width,
+      height: gameState.height,
+      totalTiles: gameState.terrain.length,
+      cities: gameState.cities?.length || 0,
+      towers: gameState.lookoutTowers?.length || 0,
+      strongholds: gameState.strongholds?.length || 0
+    });
+    
+    // Strongholds are always visible - add to discovered tiles
+    if (gameState.strongholds) {
+      gameState.strongholds.forEach((stronghold) => {
+        stronghold.tiles.forEach((tile) => {
+          discoveredTiles.add(tile);
+        });
+      });
+    }
+    
+    // Debug: Check terrain values for cities and towers
+    if (gameState.cities && gameState.cities.length > 0) {
+      console.log("🏙️ First city at position", gameState.cities[0], "terrain value:", gameState.terrain[gameState.cities[0]]);
+    }
+    if (gameState.lookoutTowers && gameState.lookoutTowers.length > 0) {
+      console.log("🗼 First tower at position", gameState.lookoutTowers[0], "terrain value:", gameState.terrain[gameState.lookoutTowers[0]]);
+    }
+    
+    // Mark all tiles as visible for preview
+    visibleTiles.clear();
+    for (let i = 0; i < gameState.terrain.length; i++) {
+      visibleTiles.add(i);
+    }
+    initializeCamera();
+    updateOverlayVisibility();
+    drawGame();
+  }
+});
