@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
   <head>
     <title>Fog of War</title>
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
     <meta name="theme-color" content="#0f1419" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -15,26 +15,45 @@
     />
     <link rel="stylesheet" href="/game.css" />
     <link rel="stylesheet" href="/modal.css" />
+    <link rel="stylesheet" href="/option-a.css" />
   </head>
-  <body>
+  <body class="game-page sidebar-open">
+    <div id="ariaLive" aria-live="polite" role="status" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden"></div>
     <div class="fullDisplay">
-      <div class="header hidden hideOutsideGame">
-        <div id="territoryProgressBar" class="territory-progress-bar"></div>
-        <div id="turnDisplay">
-          <span id="turnNumber"></span>
+      <header class="header hud-top">
+        <h1 class="hud-title"><a href="/">Fog of War</a></h1>
+        <div id="turnDisplay" class="hud-chip">
+          Turn <span id="turnNumber">0</span>
           <span id="armyCountdown" class="army-countdown"></span>
         </div>
-      </div>
-      <div class="mainRow">
+        <span class="hud-chip" id="territoryChip">Territory 0</span>
+        <span class="hud-chip" id="armyChip">Army 0</span>
+        <div id="territoryProgressBar" class="territory-progress-bar" aria-hidden="true"></div>
+        <span class="hud-spacer"></span>
+        <button id="copyUrlBtn" class="btn pill" type="button">
+          <span class="btn-text">Copy room link</span>
+          <img src="/icons/file-copy-svgrepo-com-light.svg" alt="" class="btn-icon" />
+        </button>
+        <button
+          id="hamburgerMenuBtn"
+          class="hamburger-menu-btn"
+          onclick="toggleMobileControls()"
+          title="Toggle sidebar"
+          aria-label="Toggle players and chat sidebar"
+        >
+          <img src="/icons/menu-svgrepo-com.svg" alt="" />
+        </button>
+      </header>
+      <main class="mainRow">
         <div id="gameCanvas">
-          <canvas id="gameBoard"></canvas>
+          <canvas id="gameBoard" tabindex="0" role="application" aria-label="Fog of War board. Press Space to cycle your tiles, arrow keys to attack from the selected tile, Alt plus arrows to move a reading cursor, Alt plus Enter to select or attack, and I for a spoken summary of what you can see."></canvas>
           <!-- Zoom Control Buttons -->
           <div id="zoomControls" class="zoom-controls">
             <button
               id="zoomInBtn"
               class="zoom-btn hidden hideOutsideGame"
               onclick="zoomIn()"
-              title="Zoom In"
+              title="Zoom In" aria-label="Zoom in"
             >
               +
             </button>
@@ -42,7 +61,7 @@
               id="zoomOutBtn"
               class="zoom-btn hidden hideOutsideGame"
               onclick="zoomOut()"
-              title="Zoom Out"
+              title="Zoom Out" aria-label="Zoom out"
             >
               −
             </button>
@@ -50,23 +69,16 @@
               id="fitToScreenBtn"
               class="zoom-btn hidden hideOutsideGame"
               onclick="fitToScreen()"
-              title="Fit to Screen"
+              title="Fit to Screen" aria-label="Fit board to screen"
             >
               ⊡
-            </button>
-            <button
-              id="hamburgerMenuBtn"
-              class="hamburger-menu-btn"
-              onclick="toggleMobileControls()"
-              title="Open Controls"
-            >
-              <img src="/icons/menu-svgrepo-com.svg" alt="Menu" />
             </button>
           </div>
           <div id="gameOverlay">
             <div id="preGameContent">
-              <h1 id="gameTitle">Fog of War</h1>
+              <div id="gameTitle" aria-hidden="true">Fog of War</div>
               <button id="overlayStartBtn" class="btn">Start Game</button>
+              <div data-ad-slot="lobby"></div>
             </div>
             <div id="gameOverContent" style="display: none">
               <div class="game-over-text">Game Over</div>
@@ -75,21 +87,14 @@
               </div>
               <div id="gameStats" class="game-stats"></div>
               <button id="overlayStartBtn2" class="btn">Start New Game</button>
+              <div data-ad-slot="results"></div>
             </div>
           </div>
         </div>
 
-        <div id="gameControls" class="mobile-open">
+        <aside id="gameControls" class="mobile-open" aria-label="Players, chat and options">
           <!-- Gear icon that replaces entire sidebar when collapsed -->
           <div class="buttons-row">
-            <button id="copyUrlBtn" class="btn pill">
-              <span class="btn-text">Copy URL</span>
-              <img
-                src="/icons/file-copy-svgrepo-com-light.svg"
-                alt="Copy"
-                class="btn-icon"
-              />
-            </button>
             <button id="installBtn" class="btn pill">
               <span class="btn-text">Install App</span>
               <img
@@ -103,9 +108,9 @@
               id="sidebarToggle"
               class="sidebar-toggle"
               onclick="toggleMobileControls()"
-              title="Close Controls"
+              title="Close Controls" aria-label="Close sidebar"
             >
-              <img src="/icons/close-ellipse-svgrepo-com.svg" alt="Close" />
+              <img src="/icons/close-ellipse-svgrepo-com.svg" alt="" />
             </button>
           </div>
 
@@ -345,7 +350,7 @@
               </div>
             </div>
 
-            <div class="info">
+            <div class="info players-block">
               <div
                 id="gameEndNotification"
                 style="
@@ -371,18 +376,23 @@
                 </div>
               </div>
               <div class="players-list empty">
-                <h4>Players <span id="numberOfPlayers"></span></h4>
+                <h2>Players <span id="numberOfPlayers"></span></h2>
                 <div id="players"></div>
                 <ul id="playersMobile" class="players-mobile-list"></ul>
               </div>
             </div>
-
-            <div class="info">
+            <details class="account-details in-sidebar" id="accountDetails">
+              <summary>Account (optional)</summary>
+              <div id="accountPanel"></div>
+            </details>
+            <div class="info join-block">
+              <button id="summaryBtn" class="btn pill" type="button">What can I see? (I)</button>
+              <p id="visibleSummary" aria-live="polite"></p>
               <div id="joinControls">
                 <input
                   type="text"
                   id="usernameInput"
-                  placeholder="Enter your username"
+                  placeholder="Enter your username" aria-label="Enter your username" autocomplete="nickname" maxlength="24"
                 />
                 <button id="joinBtn" class="btn">Join</button>
                 <button id="leaveBtn" class="btn" style="display: none">
@@ -414,12 +424,13 @@
               </div>
             </div>
 
-            <div id="chatTab" class="sidebar-tab-content">
+            <div id="chatTab" class="sidebar-chat">
+              <h2>Chat</h2>
               <div id="chatMessages"></div>
               <div class="chat-input-container">
                 <textarea
                   id="chatInput"
-                  placeholder="Type message..."
+                  placeholder="Type message..." aria-label="Chat message"
                 ></textarea>
                 <button id="sendChatBtn" class="btn">Send</button>
               </div>
@@ -529,6 +540,23 @@
                     territory is taken.
                   </p>
                 </div>
+              </div>
+              <div class="options-section">
+                <h3>Accessibility and Spectating</h3>
+                <div class="option-item">
+                  <label class="option-label">
+                    <input type="checkbox" id="colorblindToggle" />
+                    <span>Colorblind-safe player colors</span>
+                  </label>
+                </div>
+                <div class="option-item">
+                  <label class="option-label">
+                    <input type="checkbox" id="openSpectatingToggle" />
+                    <span>Open spectating (host only: spectators see the whole map)</span>
+                  </label>
+                </div>
+                <p>Keyboard: Space cycles your tiles, arrows attack from the selected tile, Alt+arrows move a reading cursor, Alt+Enter selects or attacks, I reads a summary.</p>
+                <p><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/refund">Refunds</a> · <a href="/conduct">Conduct</a> · <a href="/credits">Credits</a></p>
               </div>
               <div class="options-section">
                 <h3>Sound Options</h3>
@@ -680,16 +708,22 @@
               </div>
             </div>
           </div>
-        </div>
-      </div>
+        </aside>
+      </main>
 
       <!-- Remove separate chat section -->
     </div>
 
+<div id="tutorialChecklist" style="display:none;position:fixed;left:12px;bottom:12px;z-index:50;background:rgba(15,20,25,.92);color:#fff;padding:12px 16px;border-radius:12px;max-width:min(360px,90vw)">
+              <h2>Tutorial</h2>
+              <ul></ul>
+              <button class="btn pill" onclick="window.__tutorialDismissed=true;document.getElementById('tutorialChecklist').style.display='none'">Dismiss tutorial</button>
+            </div>
+
     <!-- Game End Modal -->
     <div id="gameEndModal">
       <div class="modal-content">
-        <span class="close" onclick="closeGameEndModal()">&times;</span>
+        <button type="button" class="close" onclick="closeGameEndModal()" aria-label="Close">&times;</button>
         <div class="winner-text" id="winnerText"></div>
         <p id="gameEndMessage"></p>
       </div>
@@ -705,11 +739,27 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.7.0/p5.min.js"></script>
     <script src="/optionsManager.js"></script>
     <script src="/soundManager.js"></script>
+    <script src="/analytics.js"></script>
+    <script src="/account.js"></script>
+    <script src="/ads.js"></script>
     <script src="/game.js"></script>
     <script>
       if ("serviceWorker" in navigator) {
         navigator.serviceWorker.register("/sw.js");
       }
+      document.getElementById("summaryBtn").addEventListener("click", function () {
+        document.getElementById("visibleSummary").textContent = visibleSummary();
+        announce(visibleSummary());
+      });
+      var cb = document.getElementById("colorblindToggle");
+      cb.checked = localStorage.getItem("fogColorblind") === "1";
+      cb.addEventListener("change", function () {
+        localStorage.setItem("fogColorblind", cb.checked ? "1" : "0");
+        location.reload();
+      });
+      document.getElementById("openSpectatingToggle").addEventListener("change", function (e) {
+        socket.emit("set_open_spectating", roomId, e.target.checked);
+      });
     </script>
     <script src="/logMessage.js"></script>
     <script src="/soundManager.js"></script>

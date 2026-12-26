@@ -1,0 +1,341 @@
+/* Fog of War Option A: "Original, polished" (picked 2026-12-26).
+   Dark #0f1419, gold Orbitron title, red/gold buttons, light-grey fog,
+   right sidebar with players + chat, footer links in one row.
+   Loaded after game.css on the game page; standalone on the landing. */
+:root {
+  --fog-bg: #0f1419;
+  --fog-panel: rgba(15, 20, 25, 0.94);
+  --fog-panel-solid: #131a21;
+  --fog-fg: #e2e8f0;
+  --fog-muted: #a8b3c2;
+  --fog-gold: #ffd700;
+  --fog-gold-dim: rgba(255, 215, 0, 0.45);
+  --fog-red: linear-gradient(135deg, #c0392b, #a93226);
+  --fog-radius: 10px;
+}
+* { box-sizing: border-box; }
+:focus-visible { outline: 3px solid var(--fog-gold); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---------- shared controls ---------- */
+.btn, button.btn {
+  font-family: Inter, -apple-system, sans-serif;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--fog-fg);
+  border: 1.5px solid var(--fog-gold-dim);
+  border-radius: var(--fog-radius);
+  padding: 10px 16px;
+  font-weight: 700;
+  cursor: pointer;
+  margin: 4px;
+}
+.btn:hover { border-color: var(--fog-gold); transform: none; box-shadow: none; }
+.btn.primary, #quickMatchBtn, #overlayStartBtn, #joinBtn, #startBtn, #sendChatBtn {
+  background: var(--fog-red);
+  color: #fff;
+  border: 2px solid var(--fog-gold);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.pill { font-size: 12px; padding: 6px 12px; border-radius: 999px; }
+input, textarea, select {
+  font-family: Inter, -apple-system, sans-serif;
+  background: rgba(255, 255, 255, 0.96);
+  color: #1a202c;
+  border: 2px solid rgba(255, 215, 0, 0.35);
+  border-radius: var(--fog-radius);
+  padding: 10px 13px;
+  font-size: 15px;
+}
+input::placeholder, textarea::placeholder { color: #4a5568; }
+input:focus, textarea:focus, select:focus { border-color: var(--fog-gold); outline: 2px solid rgba(255, 215, 0, 0.35); }
+
+/* ---------- ad slot (lobby / between matches only) ---------- */
+[data-ad-slot]:empty { display: none; }
+.ad-row { display: flex; align-items: center; gap: 12px; width: 100%; }
+.ad-slot {
+  flex: 1; min-height: 56px;
+  border: 1.5px dashed rgba(255, 215, 0, 0.4);
+  border-radius: var(--fog-radius);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--fog-muted);
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  padding: 8px 12px; text-align: center;
+}
+.ad-slot-label { font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; font-weight: 800; }
+.ad-slot-note { font-size: 12px; }
+.remove-ads {
+  background: none; border: none; padding: 6px 2px; cursor: pointer;
+  color: var(--fog-gold); font-size: 13px; font-weight: 700;
+  text-decoration: underline; white-space: nowrap; font-family: inherit;
+}
+.remove-ads-status { display: block; color: var(--fog-muted); font-size: 12.5px; margin-top: 6px; }
+.remove-ads-status:empty { display: none; }
+/* Never in the live-match HUD, even if a container were left in the DOM. */
+body.match-live [data-ad-slot] { display: none !important; }
+
+/* ---------- account (demoted / collapsed) ---------- */
+.account-details {
+  width: 100%; max-width: 420px; margin: 4px auto 0; text-align: left;
+  border: 1.5px solid rgba(255, 215, 0, 0.25); border-radius: var(--fog-radius);
+  background: var(--fog-panel); color: var(--fog-fg); padding: 8px 14px;
+}
+.account-details summary { cursor: pointer; font-weight: 700; color: var(--fog-muted); padding: 4px 0; }
+.account-details summary:hover { color: var(--fog-gold); }
+#accountPanel { color: var(--fog-fg); }
+#accountPanel h2 { color: var(--fog-gold); border: none; margin: 8px 0 4px; font-family: Orbitron, "Arial Black", sans-serif; }
+#accountPanel p { color: var(--fog-muted); font-size: 13.5px; margin: 6px 0; }
+#accountPanel input { display: block; width: 100%; margin: 6px 0; }
+#accountPanel .account-status { color: #fca5a5; min-height: 1em; }
+
+/* ---------- landing ---------- */
+body.landing-page {
+  margin: 0; min-height: 100svh; background: var(--fog-bg); color: var(--fog-fg);
+  font-family: Inter, -apple-system, sans-serif;
+  display: flex; flex-direction: column;
+}
+.landing {
+  flex: 1; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; text-align: center;
+  padding: 32px 20px 20px; gap: 12px; width: 100%; max-width: 720px; margin: 0 auto;
+}
+.hero-title {
+  font-family: Orbitron, "Arial Black", sans-serif;
+  font-size: clamp(2.4rem, 9vw, 4.6rem); font-weight: 900; line-height: 1.05;
+  color: var(--fog-gold); letter-spacing: 2px; text-transform: uppercase; margin: 0;
+  text-shadow: 3px 3px 0 #000, -3px 3px 0 #000, 3px -3px 0 #000, -3px -3px 0 #000;
+}
+.hero-subtitle { color: var(--fog-muted); font-size: 1.05rem; margin: 0 0 8px; }
+.lobby-form { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 10px; }
+.lobby-form input { width: 100%; padding: 13px 16px; font-size: 16px; }
+.lobby-form button {
+  width: 100%; padding: 14px 16px; font-size: 15px; font-weight: 800;
+  text-transform: uppercase; letter-spacing: 0.06em; cursor: pointer;
+  border-radius: var(--fog-radius); font-family: inherit; margin: 0;
+}
+#quickMatchBtn { background: var(--fog-red); color: #fff; border: 2px solid var(--fog-gold); }
+#tutorialBtn, .private-row button {
+  background: rgba(255, 255, 255, 0.08); color: var(--fog-fg);
+  border: 1.5px solid var(--fog-gold-dim);
+}
+#tutorialBtn:hover, .private-row button:hover { border-color: var(--fog-gold); }
+.private-row { display: flex; gap: 8px; }
+.private-row input { flex: 1; min-width: 0; }
+.private-row button { width: auto; padding: 13px 20px; }
+.landing [data-ad-slot] { width: 100%; max-width: 560px; margin-top: 6px; }
+.landing-footer {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+  gap: 8px 18px; padding: 16px 20px 22px; font-size: 13.5px;
+}
+.landing-footer a { color: #cbd5e0; }
+.landing-footer a:hover { color: var(--fog-gold); }
+.landing-footer .icon-link { display: inline-flex; align-items: center; gap: 6px; }
+.landing-footer img { width: 20px; height: 20px; }
+#installBtn.floating-install-btn {
+  display: none; background: rgba(255, 255, 255, 0.08); color: var(--fog-fg);
+  border: 1.5px solid var(--fog-gold-dim); border-radius: 999px;
+  padding: 6px 14px; font-weight: 700; cursor: pointer; font-family: inherit;
+  align-items: center; gap: 6px;
+}
+@media (max-width: 480px) {
+  .landing { justify-content: flex-start; padding-top: 40px; }
+  .ad-row { align-items: stretch; }
+  .remove-ads { align-self: center; }
+}
+
+/* ---------- in-match HUD ---------- */
+body.game-page { background: var(--fog-bg); color: var(--fog-fg); }
+.fullDisplay { height: 100svh; }
+.header.hud-top {
+  position: static; flex: none; display: flex; align-items: center; gap: 8px;
+  padding: 8px 12px; background: var(--fog-panel);
+  border-bottom: 1.5px solid rgba(255, 215, 0, 0.35);
+  pointer-events: auto; z-index: 100; min-height: 52px;
+}
+.hud-title { margin: 0; }
+.hud-title a { color: inherit; text-decoration: none; }
+.hud-title {
+  font-family: Orbitron, "Arial Black", sans-serif; font-weight: 900;
+  color: var(--fog-gold); letter-spacing: 1.5px; text-transform: uppercase;
+  font-size: 15px; white-space: nowrap; text-decoration: none;
+}
+.hud-chip {
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+  background: rgba(255, 255, 255, 0.1); color: var(--fog-fg);
+  border-radius: 999px; padding: 3px 11px; font-size: 12.5px; font-weight: 700;
+}
+#turnDisplay { min-width: 0; text-align: left; padding-right: 11px; font-size: 12.5px; }
+#turnNumber { color: var(--fog-gold); }
+.army-countdown { color: var(--fog-muted); margin-left: 2px; font-size: 11.5px; }
+.army-countdown::before { content: "bonus in "; }
+.territory-progress-bar { flex: 0 1 220px; min-width: 40px; height: 14px; border-radius: 7px; }
+.hud-spacer { flex: 1; }
+.header.hud-top .btn { margin: 0; }
+#copyUrlBtn .btn-icon, #installBtn .btn-icon { display: none; }
+.hamburger-menu-btn {
+  width: 40px; height: 36px; flex: none; background: rgba(255, 255, 255, 0.08);
+  border: 1.5px solid var(--fog-gold-dim); border-radius: var(--fog-radius);
+  display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0;
+}
+.hamburger-menu-btn img { width: 20px; height: 20px; filter: invert(1); }
+.mainRow { flex: 1; min-height: 0; display: flex; }
+#gameCanvas { position: relative; flex: 1; min-width: 0; min-height: 0; background: var(--fog-bg); }
+.zoom-controls {
+  position: absolute; right: 12px; bottom: 12px; z-index: 20;
+  display: flex; flex-direction: row; gap: 6px;
+}
+.zoom-btn {
+  width: 40px; height: 40px; background: var(--fog-panel); color: var(--fog-fg);
+  border: 1.5px solid rgba(255, 215, 0, 0.35); border-radius: 8px;
+  font-size: 20px; font-weight: 800; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+}
+.zoom-btn:hover { border-color: var(--fog-gold); transform: none; }
+
+/* right sidebar: players + chat */
+#gameControls {
+  display: none; flex-direction: column; flex: none;
+  width: 360px; max-width: 92vw; height: auto;
+  background: var(--fog-panel); color: var(--fog-fg);
+  border-left: 1.5px solid rgba(255, 215, 0, 0.35);
+  box-shadow: none; overflow: hidden; z-index: 90;
+}
+#gameControls.mobile-open { display: flex; }
+.buttons-row { background: transparent; padding: 8px 10px 0; gap: 6px; flex-wrap: wrap; }
+.sidebar-toggle { color: var(--fog-fg); margin-left: auto; }
+.sidebar-toggle img { filter: invert(1); }
+#sidebarContent {
+  display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0;
+  overflow-y: auto; padding: 10px 14px 16px; height: auto;
+}
+#gameControls h3, #gameControls h4 { color: var(--fog-gold); border-bottom-color: rgba(255, 215, 0, 0.35); }
+.host-indicator { background: #14532d; color: #dcfce7; border: 1px solid #22c55e; }
+.other-is-host { background: #1e293b; color: var(--fog-fg); border: 1px solid #475569; }
+.sidebar-tabs { border-bottom: 1.5px solid rgba(255, 215, 0, 0.3); margin: 0; }
+.sidebar-tab { background: transparent; color: #cbd5e0; padding: 9px 4px; font-family: inherit; }
+.sidebar-tab.active { background: var(--fog-gold); color: #121920; }
+.sidebar-tab:hover:not(.active) { background: rgba(255, 255, 255, 0.08); }
+.sidebar-tab-content { max-height: none; overflow: visible; flex: none; }
+.sidebar-tab-content.active { display: block; }
+.accordion-section { border: 1px solid rgba(255, 215, 0, 0.25); border-radius: var(--fog-radius); }
+.accordion-header { background: rgba(255, 255, 255, 0.06); color: var(--fog-fg); }
+.accordion-header:hover, .accordion-header.active { background: rgba(255, 255, 255, 0.12); }
+.accordion-content { background: transparent; color: var(--fog-fg); }
+.accordion-content.active { max-height: 640px; }
+.game-info p, .controls-section li { color: var(--fog-fg); }
+ul.game-stats li { color: var(--fog-fg); }
+.bot-btn { background: rgba(255, 255, 255, 0.08); color: var(--fog-fg); }
+.players-list { background: transparent; margin: 0; }
+.players-list h2 {
+  font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase;
+  color: var(--fog-muted); border: none; font-family: Inter, sans-serif; margin: 0 0 4px;
+}
+.player-row {
+  display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 8px;
+}
+.player-row.current-player { background: rgba(255, 215, 0, 0.14); }
+.player-row.eliminated-player { opacity: 0.65; }
+.player-row.eliminated-player .player-row-name { text-decoration: line-through; }
+.player-dot { width: 11px; height: 11px; border-radius: 3px; flex: none; border: 1px solid rgba(0,0,0,0.5); }
+.player-row-name { font-weight: 700; color: var(--fog-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bot-tag {
+  background: var(--fog-gold); color: #121920; font-size: 9.5px; font-weight: 900;
+  letter-spacing: 0.08em; border-radius: 4px; padding: 1px 5px; opacity: 1; flex: none;
+}
+.player-row-stat { margin-left: auto; color: var(--fog-muted); font-size: 12px; white-space: nowrap; text-align: right; }
+.player-row-actions { display: flex; gap: 4px; flex-wrap: wrap; padding: 0 6px 6px 25px; }
+.player-row-actions button {
+  font-size: 11.5px; padding: 3px 9px; margin: 0; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08); color: var(--fog-fg);
+  border: 1px solid var(--fog-gold-dim); cursor: pointer; font-family: inherit; font-weight: 600;
+}
+.players-mobile-list { display: none !important; }
+#joinControls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+#joinControls input { flex: 1 1 150px; min-width: 0; }
+#visibleSummary { color: var(--fog-muted); font-size: 13px; }
+#gameEndNotification { background: #14532d !important; border-color: #22c55e !important; color: #dcfce7; }
+#gameEndNotification div { color: #dcfce7 !important; }
+#tutorialChecklist {
+  background: var(--fog-panel) !important; color: var(--fog-fg) !important;
+  border: 1.5px solid rgba(255, 215, 0, 0.4);
+  left: 12px; bottom: 12px; max-width: min(340px, calc(100vw - 24px));
+}
+#tutorialChecklist h2 { color: var(--fog-gold); border: none; margin: 0 0 6px; }
+#tutorialChecklist ul { margin: 0 0 8px; padding-left: 18px; font-size: 13.5px; }
+
+/* Option A order: players first, then join, tabs, chat, account last */
+#hostIndicator { order: 0; }
+.players-block { order: 1; }
+.join-block { order: 2; }
+.sidebar-tabs { order: 3; }
+#gameInfoTab { order: 4; }
+#optionsTab { order: 5; }
+#chatTab { order: 6; }
+.account-details.in-sidebar { order: 7; }
+
+/* chat pinned in sidebar */
+#chatTab { display: flex; flex-direction: column; gap: 8px; border-top: 1.5px solid rgba(255, 215, 0, 0.3); padding-top: 10px; }
+#chatTab h2 { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--fog-muted); border: none; font-family: Inter, sans-serif; margin: 0; }
+#chatMessages {
+  background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 215, 0, 0.2);
+  border-radius: var(--fog-radius); color: var(--fog-fg);
+  min-height: 72px; max-height: 180px; overflow-y: auto; padding: 8px;
+}
+.chat-input-container { display: flex; flex-direction: row; gap: 6px; }
+#chatInput { flex: 1; min-width: 0; height: 44px; resize: none; }
+#sendChatBtn { height: 44px; margin: 0; }
+.options-section { border-top-color: rgba(255, 215, 0, 0.25); }
+.game-mode-description { color: var(--fog-muted); }
+#soundOptionCreditsLink { color: var(--fog-gold); }
+.btn-small { background: rgba(255, 255, 255, 0.1); color: var(--fog-fg); border: 1px solid var(--fog-gold-dim); border-radius: 6px; padding: 5px 10px; cursor: pointer; font-family: inherit; }
+#optionsTab a { color: var(--fog-gold); }
+.account-details.in-sidebar { max-width: none; }
+
+/* lobby / results overlay */
+#gameOverlay { width: 100%; left: 0; transform: none; padding: 16px; }
+#preGameContent, #gameOverContent { max-width: min(640px, 94vw); }
+#gameTitle {
+  font-family: Orbitron, "Arial Black", sans-serif; font-weight: 900;
+  text-transform: uppercase; color: var(--fog-gold);
+  font-size: clamp(2rem, 7vw, 3.6rem); letter-spacing: 2px; margin: 0 0 14px;
+  text-shadow: 3px 3px 0 #000, -3px 3px 0 #000, 3px -3px 0 #000, -3px -3px 0 #000;
+}
+#preGameContent [data-ad-slot], #gameOverContent [data-ad-slot] { width: 100%; max-width: 520px; margin-top: 16px; }
+#gameOverContent {
+  background: var(--fog-panel); border: 1.5px solid rgba(255, 215, 0, 0.4);
+  border-radius: 14px; padding: 22px; color: var(--fog-fg); width: auto;
+}
+#gameOverContent .player-name, #gameOverContent .player-score { color: var(--fog-fg); }
+.modal-content { background: #131a21; color: var(--fog-fg); border: 1.5px solid rgba(255, 215, 0, 0.4); }
+.modal-content .close { color: #cbd5e0; background: none; border: none; font-size: 26px; cursor: pointer; float: right; }
+.toast { background: #1e293b; color: var(--fog-fg); border: 1px solid var(--fog-gold-dim); }
+
+/* mobile HUD: board on top, players + chat below (Option A) */
+@media (max-width: 768px) {
+  .territory-progress-bar, .army-countdown { display: none; }
+  .hud-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  #copyUrlBtn { white-space: nowrap; }
+  .header.hud-top { gap: 5px; padding: 6px 8px; min-height: 46px; }
+  .hud-chip { font-size: 11.5px; padding: 2px 8px; }
+  #copyUrlBtn { font-size: 11.5px; padding: 5px 10px; }
+  .mainRow { flex-direction: column; }
+  #gameCanvas { flex: none; height: 46svh; width: 100%; }
+  body:not(.sidebar-open) #gameCanvas { flex: 1; height: auto; }
+  #gameControls {
+    position: static; width: 100%; max-width: none; flex: 1; min-height: 0;
+    border-left: none; border-top: 1.5px solid rgba(255, 215, 0, 0.35);
+  }
+  #gameControls:not(.mobile-open) { display: none; }
+  .zoom-controls { bottom: 10px; right: 10px; }
+  .zoom-btn, .hamburger-menu-btn { width: 40px; height: 40px; }
+  #copyUrlBtn, #installBtn { width: auto !important; height: auto !important; border-radius: 999px !important; padding: 6px 12px !important; }
+  #copyUrlBtn .btn-text, #installBtn .btn-text { display: inline !important; }
+  #copyUrlBtn .btn-icon, #installBtn .btn-icon { display: none !important; }
+  #tutorialChecklist { bottom: auto; top: 58px; }
+}

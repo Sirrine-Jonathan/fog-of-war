@@ -1,168 +1,95 @@
 # Fog of War
 
-A real-time multiplayer strategy game where players compete to conquer territory, build armies, and eliminate opponents by capturing their capitals. Features an advanced intent-based pathfinding system, bot support, and mobile-optimized controls.
+A real-time multiplayer strategy game. Expand your territory, capture cities and lookout towers, and eliminate opponents by capturing their capitals, all while the fog of war hides most of the map.
 
-**🎮 Live Game:** https://fog-of-war-c771d20fa90e.herokuapp.com/
+Fog of War is free to play, with every game feature available to guests and free accounts. The free version may show ads in the lobby and between matches (never during a live match); ads are switched off during the beta. A paid "Remove ads" option may come later, but it is not available yet, nothing is being charged, and there is no pay-to-win.
+
+**Play:** https://fog-of-war-c771d20fa90e.herokuapp.com/
 
 ## Features
 
-- **Multiplayer:** 2-8 players compete in real-time strategic battles
-- **Smart Intent System:** Auto-pathfinding moves armies to distant targets automatically
-- **Bot API:** Create custom bots using WebSocket protocol to play alongside humans
-- **Fog of War:** Limited vision creates tactical depth and surprise encounters
-- **Strategic Objectives:** Capture cities, control lookout towers, eliminate enemy capitals
-- **Mobile Optimized:** Touch controls, gestures, and responsive design for mobile play
-- **PWA Support:** Installable as an app on any device for offline-capable gaming
+- **Quick match vs bots:** Jump into a match against labeled bots.
+- **Private rooms:** Play with friends in a private room.
+- **Tutorial:** Learn the game in a guided tutorial, plus a [how to play](public/how-to-play.html) guide.
+- **Guest play:** Play right away without an account.
+- **Optional accounts:** Create an account with email and password to keep your stats and match history. Accounts can be deleted.
+- **Chat with report and block:** Talk with other players, and report or block anyone who breaks the [Code of Conduct](public/conduct.html).
+- **Consent-gated analytics:** Analytics are off by default. They only run if configured on the server and the player consents, and events do not include usernames or email addresses.
+- **Keyboard play:** Play with the keyboard as well as mouse and touch. See the [controls guide](public/controls.html).
 
-## Quick Start
+## How it works
 
-### Play Online
+- Your capital and captured cities produce armies over time.
+- Expand into neutral tiles and attack enemy territory. The larger force wins a fight.
+- You only see your own tiles and the area around them. Lookout towers extend your vision.
+- Mountains are impassable. Losing your capital eliminates you. Last player standing wins.
 
-Visit https://fog-of-war-c771d20fa90e.herokuapp.com/ to start playing immediately.
+## Local development
 
-### Local Development
+Requirements: Node.js 18 or newer.
 
 ```bash
-# Clone the repository
 git clone https://github.com/Sirrine-Jonathan/fog-of-war.git
 cd fog-of-war
-
-# Install dependencies
 npm install
-
-# Start development server
 npm run dev
-
-# Open browser to http://localhost:3000
 ```
 
-## Documentation
+Then open http://localhost:3000 (or the port set in `PORT`).
 
-- **[How to Play](https://fog-of-war-c771d20fa90e.herokuapp.com/how-to-play.html)** - Game rules, mechanics, and winning strategies
-- **[Controls Guide](https://fog-of-war-c771d20fa90e.herokuapp.com/controls.html)** - Desktop and mobile controls reference
-- **[Bot Specification](https://fog-of-war-c771d20fa90e.herokuapp.com/specification.html)** - WebSocket API for creating custom bots
-
-## Game Overview
-
-### Objective
-
-Eliminate all opponents by capturing their capitals while defending your own.
-
-### Key Mechanics
-
-- **Army Generation:** Your capital and captured cities produce 1 army per turn
-- **Territory Control:** Expand to neutral tiles and capture enemy territory
-- **Combat:** Attack enemies with your armies; larger force wins
-- **Vision:** See owned tiles and adjacent areas; use lookout towers for extended vision
-- **Special Tiles:**
-  - 👑 **Capitals:** Your starting position; losing it eliminates you
-  - 🏛️ **Cities:** Generate 1 army per turn when captured
-  - 🗼 **Lookout Towers:** Provide extended vision radius
-  - ⛰️ **Mountains:** Impassable terrain for strategic defense
-
-### Recent Updates
-
-- **Improved Intent System** (commit 2e1b68d): Enhanced auto-pathfinding with intelligent source tile selection
-- **Mobile Zoom** (commit 17540da): Better initial zoom for mobile devices
-
-## Technology Stack
-
-- **Backend:** Node.js, TypeScript, Express, WebSocket (ws)
-- **Frontend:** Vanilla JavaScript, HTML5 Canvas
-- **Deployment:** Heroku
-- **PWA:** Service Workers for offline functionality
-
-## Project Structure
-
-```
-fog-of-war/
-├── src/
-│   ├── server.ts          # WebSocket server & game orchestration
-│   ├── game.ts            # Core game logic
-│   ├── botManager.ts      # Bot management
-│   ├── types.ts           # TypeScript type definitions
-│   └── bots/              # Built-in bot implementations
-│       ├── BaseBot.ts
-│       ├── BlobBot.ts
-│       ├── ArrowBot.ts
-│       └── SpiralBot.ts
-├── public/
-│   ├── game.html          # Main game interface
-│   ├── game.js            # Client-side game rendering
-│   ├── index.html         # Landing page
-│   ├── controls.html      # Controls guide
-│   ├── how-to-play.html   # Tutorial guide
-│   ├── specification.html # Bot API documentation
-│   └── BOT_SPECIFICATION.md # Markdown specification
-└── CONTROLS.md            # Controls reference
-```
-
-## Creating Bots
-
-Bots connect via WebSocket and receive game state updates every turn. See the [Bot Specification](https://fog-of-war-c771d20fa90e.herokuapp.com/specification.html) for complete API documentation.
-
-### Quick Example
-
-```javascript
-const WebSocket = require("ws");
-
-class SimpleBot {
-  constructor(name) {
-    this.ws = new WebSocket("wss://fog-of-war-c771d20fa90e.herokuapp.com");
-    this.ws.on("open", () => {
-      this.ws.send(JSON.stringify({ type: "joinAsBot", playerName: name }));
-    });
-    this.ws.on("message", (data) => {
-      const msg = JSON.parse(data);
-      if (msg.type === "gameState") {
-        this.makeMove(msg.gameState, msg.playerIndex);
-      }
-    });
-  }
-
-  makeMove(gameState, playerIndex) {
-    // Your bot logic here
-    const { terrain, armies, width, height } = gameState;
-    // Find owned tiles, select moves, send commands
-  }
-}
-
-new SimpleBot("MyBot");
-```
-
-## Contributing
-
-Contributions are welcome! Feel free to:
-
-- Report bugs or request features via [GitHub Issues](https://github.com/Sirrine-Jonathan/fog-of-war/issues)
-- Submit pull requests with improvements
-- Create and share custom bot implementations
-- Improve documentation
-
-## Development Commands
+### Commands
 
 ```bash
-npm run dev       # Start development server
-npm run build     # Build TypeScript
-npm start         # Run production server
-npm test          # Run tests
+npm run dev     # Start the development server
+npm run build   # Build TypeScript into dist/
+npm start       # Run the production server from dist/
+npm test        # Run the test suite
 ```
+
+Before opening a pull request, run `npm install`, `npm run build`, and `npm test`.
+
+## Configuration
+
+Configuration comes from environment variables. Never commit secrets or a `.env` file.
+
+| Variable | Purpose |
+| --- | --- |
+| `PORT` | Port the server listens on. |
+| `DATABASE_URL` | Database connection string for accounts, stats, and match history. |
+| `SESSION_SECRET` | Secret used to sign account sessions. Use a long random value in production. |
+| `POSTHOG_KEY` | PostHog analytics key. Analytics only run when this is set and the player has consented. Leave unset to keep analytics off. |
+| `ADS_ENABLED` | Freemium ad slots. Default off (unset or anything other than `true`): no ad slot is rendered at all, which is the beta state. Set to `true` to show the labeled placeholder slot on the landing/lobby and between-matches/results screens for guests and free accounts. Accounts with the `remove_ads` flag (migration `002_remove_ads.sql`) never see slots. No ad network is integrated and slots never appear in the live-match HUD. |
+| `FOG_DEV_TOOLS` | Local development only. When `true` and `NODE_ENV` is not `production`, enables `POST /api/dev/remove-ads` so a signed-in developer can flip their own remove-ads flag to verify the hidden-slot state. Never set this in production; it is hard-disabled there. |
+
+Guest play works without an account. Accounts are optional and add stats and match history. Analytics are consent-gated and default off: no analytics events are sent unless `POSTHOG_KEY` is configured and the player opts in.
+
+Ads are gated the same way: `ADS_ENABLED` defaults off and no slot renders. When enabled, the slot is a labeled placeholder (no ad network, no advertising cookies, nothing sent to an advertiser) shown only outside live matches, with a "Remove ads" affordance beside it. The remove-ads purchase is not available yet; the account flag exists so the hidden state can be verified locally.
+
+## Branches
+
+- `dev` is the integration branch. Feature and fix branches come off `dev`, and pull requests target `dev`.
+- `main` is production. Releases are batched `dev` to `main` promotions, approved before merging. Do not push or merge to `main` without that approval.
+
+## Technology
+
+- Backend: Node.js, TypeScript, Express, Socket.IO
+- Frontend: Vanilla JavaScript, HTML5 Canvas
+- Deployment: Heroku
+
+## Legal and policies
+
+- [Terms of Service](public/terms.html) (`/terms` on the site)
+- [Privacy Policy](public/privacy.html) (`/privacy`)
+- [Refund Policy](public/refund.html) (`/refund`)
+- [Code of Conduct](public/conduct.html) (`/conduct`)
+- [Credits and attribution](public/credits.html) (`/credits`)
 
 ## License
 
-MIT License - See [LICENSE](LICENSE) file for details
-
-## Credits
-
-- Sound effects from Freesound.org (see [credits](https://fog-of-war-c771d20fa90e.herokuapp.com/credits.html))
-- Built with ❤️ by [Jonathan Sirrine](https://github.com/Sirrine-Jonathan)
+MIT License. See the [LICENSE](LICENSE) file for details. Sound effects and icons keep their own licenses, listed on the [credits page](public/credits.html).
 
 ## Support
 
-- **GitHub:** https://github.com/Sirrine-Jonathan/fog-of-war
-- **Issues:** https://github.com/Sirrine-Jonathan/fog-of-war/issues
-- **Discussions:** https://github.com/Sirrine-Jonathan/fog-of-war/discussions
-
----
-
-**Ready to conquer?** [Play Now →](https://fog-of-war-c771d20fa90e.herokuapp.com/)
+- Email: sirrineprogramming@gmail.com
+- GitHub: https://github.com/Sirrine-Jonathan/fog-of-war
+- Issues: https://github.com/Sirrine-Jonathan/fog-of-war/issues

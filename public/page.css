@@ -73,7 +73,7 @@ header {
   margin: 0 auto 80px;
   padding: 40px 30px;
   width: 100%;
-  background: #718096;
+  background: #3f4c63;
   box-sizing: border-box;
 }
 
@@ -173,7 +173,7 @@ a:hover {
 
 /* License Info */
 .license {
-  color: #718096;
+  color: #4a5568;
   font-size: 0.9em;
   margin-top: 8px;
   padding-top: 8px;
@@ -249,5 +249,22 @@ a:hover {
 
   .sound-name {
     font-size: 1em;
+  }
+}
+
+header h1,
+header .page-subtitle {
+  color: #ffffff;
+}
+
+:focus-visible {
+  outline: 3px solid #b7791f;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }
