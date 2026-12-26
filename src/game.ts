@@ -223,6 +223,14 @@ export class Game {
       return -1;
     }
 
+    if (this.state.players.length >= 8) {
+      return -1;
+    }
+
+    if (this.state.players.some((p) => p.id === id)) {
+      return -1;
+    }
+
     const playerIndex = this.state.players.length;
     console.log(`   Assigning player index: ${playerIndex}`);
 
@@ -1472,5 +1480,26 @@ export class Game {
 
   isEnded(): boolean {
     return this.state.gameEnded;
+  }
+
+  /** Eliminate a player (abandon / reconnect grace expired). */
+  markEliminated(playerIndex: number): void {
+    const player = this.state.players[playerIndex];
+    if (!player || player.eliminated) return;
+    this.eliminatePlayer(playerIndex);
+    const remaining = this.state.players.filter((p) => !p.eliminated);
+    if (this.state.gameStarted && remaining.length === 1) {
+      this.endGame(remaining[0].index);
+    } else if (this.state.gameStarted && remaining.length === 0) {
+      this.endGame(-1);
+    }
+  }
+
+  territoryCount(playerIndex: number): number {
+    return this.state.terrain.filter((t) => t === playerIndex).length;
+  }
+
+  stop(): void {
+    if (this.gameInterval) clearInterval(this.gameInterval);
   }
 }
