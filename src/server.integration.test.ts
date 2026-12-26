@@ -182,4 +182,63 @@ describe("server integration", () => {
     });
     expect(meAfter.status).toBe(401);
   });
+
+  it("ads default off, show for guests when enabled, hide for remove_ads accounts", async () => {
+    const prevAds = process.env.ADS_ENABLED;
+    const prevDev = process.env.FOG_DEV_TOOLS;
+    try {
+      delete process.env.ADS_ENABLED;
+      let ads = await (await fetch(`${BASE}/api/ads`)).json();
+      expect(ads).toMatchObject({ enabled: false, showAds: false, removeAds: false });
+      let config = await (await fetch(`${BASE}/api/config`)).json();
+      expect(config.showAds).toBe(false);
+
+      process.env.ADS_ENABLED = "true";
+      ads = await (await fetch(`${BASE}/api/ads`)).json();
+      expect(ads).toMatchObject({ enabled: true, showAds: true, removeAds: false });
+
+      const email = `ads-${Date.now()}@example.com`;
+      const reg = await fetch(`${BASE}/api/auth/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password: "correct horse battery", displayName: "Ads Tester" }),
+      });
+      expect(reg.status).toBe(201);
+      expect((await reg.clone().json()).account.removeAds).toBe(false);
+      const cookies = reg.headers.get("set-cookie") || "";
+      const csrf = cookies.match(/fog_csrf=([^;]+)/)![1];
+      const cookieHeader = cookies.split(/,(?=\s*fog_)/).map((c) => c.split(";")[0].trim()).join("; ");
+
+      // Free signed-in account still sees slots.
+      ads = await (await fetch(`${BASE}/api/ads`, { headers: { Cookie: cookieHeader } })).json();
+      expect(ads.showAds).toBe(true);
+
+      // Dev flag endpoint is off unless explicitly enabled locally.
+      delete process.env.FOG_DEV_TOOLS;
+      const denied = await fetch(`${BASE}/api/dev/remove-ads`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: cookieHeader, "X-CSRF-Token": csrf },
+        body: JSON.stringify({ removeAds: true }),
+      });
+      expect(denied.status).toBe(404);
+
+      process.env.FOG_DEV_TOOLS = "true";
+      const flipped = await fetch(`${BASE}/api/dev/remove-ads`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: cookieHeader, "X-CSRF-Token": csrf },
+        body: JSON.stringify({ removeAds: true }),
+      });
+      expect(flipped.status).toBe(200);
+      expect((await flipped.json()).ads.showAds).toBe(false);
+
+      ads = await (await fetch(`${BASE}/api/ads`, { headers: { Cookie: cookieHeader } })).json();
+      expect(ads).toMatchObject({ enabled: true, showAds: false, removeAds: true });
+      const me = await (await fetch(`${BASE}/api/auth/me`, { headers: { Cookie: cookieHeader } })).json();
+      expect(me.account.removeAds).toBe(true);
+      expect(me.ads.showAds).toBe(false);
+    } finally {
+      if (prevAds === undefined) delete process.env.ADS_ENABLED; else process.env.ADS_ENABLED = prevAds;
+      if (prevDev === undefined) delete process.env.FOG_DEV_TOOLS; else process.env.FOG_DEV_TOOLS = prevDev;
+    }
+  });
 });

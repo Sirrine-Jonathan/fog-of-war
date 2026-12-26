@@ -11,401 +11,111 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="manifest" href="/manifest.json" />
     <title>Fog of War - Real-Time Strategy Game</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Inter:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/shared.css" />
-    <style>
-      :root {
-        --icon-size: 48px;
-      }
-      /* Hero section with canvas */
-      .hero-section {
-        position: relative;
-        border-radius: 15px;
-        overflow: hidden;
-        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
-      }
-
-      #heroCanvas {
-        display: block;
-        width: 100%;
-        height: 100svh;
-      }
-
-      .hero-overlay {
-        position: absolute;
-        top: 0;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        align-items: center;
-        padding: 40px 20px;
-        background: rgba(15, 20, 25, 0.3);
-        gap: 40px;
-      }
-
-      .hero-title {
-        font-family: "Orbitron", monospace;
-        font-size: 6em;
-        font-weight: 900;
-        color: #ffd700;
-        text-shadow: 5px 5px 0px rgba(0, 0, 0, 1), -5px 5px 0px rgba(0, 0, 0, 1),
-          -5px -5px 0px rgba(0, 0, 0, 1), 5px -5px 0px rgba(0, 0, 0, 1);
-        margin: 0 0 15px 0;
-        text-align: center;
-        letter-spacing: 3px;
-      }
-
-      .hero-subtitle {
-        font-size: 1.5em;
-        color: #ffffff;
-        margin: 0 0 10px 0;
-        font-weight: 600;
-        text-shadow: 2px 2px 6px rgba(0, 0, 0, 0.9);
-        text-align: center;
-      }
-
-      .hero-description {
-        font-size: 1.1em;
-        color: #e2e8f0;
-        max-width: 600px;
-        margin: 0 auto 40px;
-        line-height: 1.6;
-        text-align: center;
-        text-shadow: 1px 1px 4px rgba(0, 0, 0, 0.9);
-      }
-
-      .lobby-form {
-        display: flex;
-        flex-direction: column;
-        gap: 15px;
-        max-width: 400px;
-        width: 100%;
-        padding: 0 20px;
-      }
-
-      .lobby-form input {
-        width: 100%;
-        padding: 16px 20px;
-        font-size: 16px;
-        border: 2px solid rgba(255, 215, 0, 0.3);
-        background: rgba(255, 255, 255, 0.95);
-        border-radius: 12px;
-        transition: all 0.3s ease;
-        box-sizing: border-box;
-      }
-
-      .lobby-form input:focus {
-        border-color: #ffd700;
-        box-shadow: 0 0 0 3px rgba(255, 215, 0, 0.2);
-        outline: none;
-      }
-
-      .lobby-form button {
-        padding: 16px 32px;
-        font-size: 16px;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 1px;
-        background: linear-gradient(135deg, #e74c3c 0%, #c0392b 100%);
-        border: 3px solid #ffd700;
-        color: white;
-        border-radius: 12px;
-        cursor: pointer;
-        transition: all 0.3s ease;
-        box-shadow: 0 6px 20px rgba(231, 76, 60, 0.4);
-      }
-
-      .lobby-form button:hover {
-        background: linear-gradient(135deg, #c0392b 0%, #a93226 100%);
-        box-shadow: 0 8px 25px rgba(231, 76, 60, 0.6);
-        transform: translateY(-2px);
-      }
-
-      .floating-install-btn {
-        display: none;
-        width: auto;
-        aspect-ratio: 1 / 1;
-        border-radius: 50%;
-        background: none;
-        border: none;
-      }
-
-      img {
-        width: var(--icon-size);
-        height: var(--icon-size);
-      }
-
-      .section-header {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        margin-bottom: 25px;
-      }
-
-      .section-icon {
-        font-size: 1.8em;
-      }
-
-      .controls-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-        gap: 20px;
-        margin: 20px 0;
-      }
-
-      .control-card {
-        background: linear-gradient(135deg, #f7fafc 0%, #edf2f7 100%);
-        padding: 20px;
-        border-radius: 12px;
-        border-left: 4px solid #ffd700;
-        transition: all 0.3s ease;
-      }
-
-      .control-card:hover {
-        transform: translateY(-5px);
-        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
-      }
-
-      .control-title {
-        font-weight: 700;
-        color: #1a202c;
-        margin-bottom: 8px;
-        font-size: 1.1em;
-      }
-
-      .control-description {
-        color: #4a5568;
-        font-size: 0.95em;
-        line-height: 1.5;
-      }
-
-      .feature-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-        gap: 25px;
-        margin: 30px 0;
-      }
-
-      .feature-card {
-        background: linear-gradient(135deg, #f7fafc 0%, #edf2f7 100%);
-        padding: 30px;
-        border-radius: 12px;
-        border-left: 4px solid #ffd700;
-        transition: all 0.3s ease;
-      }
-
-      .feature-card:hover {
-        transform: translateY(-5px);
-        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
-        border-left-color: #ffed4e;
-      }
-
-      .feature-icon {
-        font-size: 2.5em;
-        margin-bottom: 15px;
-      }
-
-      .feature-title {
-        font-family: "Orbitron", monospace;
-        font-weight: 700;
-        color: #1a202c;
-        margin-bottom: 12px;
-        font-size: 1.2em;
-      }
-
-      .feature-description {
-        color: #4a5568;
-        line-height: 1.6;
-      }
-
-      .cta-section {
-        background: linear-gradient(135deg, #1a202c 0%, #2d3748 100%);
-        color: white;
-        padding: 50px 30px;
-        border-radius: 15px;
-        text-align: center;
-        margin: 50px 0 30px;
-      }
-
-      .cta-title {
-        font-family: "Orbitron", monospace;
-        font-size: 2em;
-        margin: 0 0 15px 0;
-        color: #ffd700;
-      }
-
-      .cta-description {
-        font-size: 1.1em;
-        margin-bottom: 30px;
-        color: #cbd5e0;
-      }
-
-      footer {
-        position: absolute;
-        bottom: 0;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        width: 100%;
-        padding: 20px;
-        box-sizing: border-box;
-      }
-
-      footer a,
-      footer button {
-        cursor: pointer;
-        display: block;
-        margin: 0;
-        width: var(--icon-size);
-        height: var(--icon-size);
-      }
-
-      footer .links-container {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 20px;
-      }
-
-      #lobbyForm a {
-        width: 100%;
-        text-align: center;
-        color: white;
-      }
-
-      #lobbyForm a:hover {
-        color: #eeeeee;
-      }
-
-      /* Mobile responsive */
-      @media (max-width: 768px) {
-        :root {
-          --icon-size: 28px;
-        }
-
-        body {
-          padding: 0;
-        }
-
-        .hero-overlay {
-          padding: 30px 15px;
-        }
-
-        .hero-title {
-          font-size: 2.8em;
-        }
-
-        .hero-subtitle {
-          font-size: 1.2em;
-        }
-
-        .hero-description {
-          font-size: 1em;
-        }
-
-        .lobby-form {
-          max-width: 100%;
-        }
-
-        .controls-grid,
-        .feature-grid {
-          grid-template-columns: 1fr;
-        }
-
-        .cta-section {
-          padding: 35px 20px;
-        }
-
-        .cta-title {
-          font-size: 1.6em;
-        }
-      }
-
-      @media (max-width: 480px) {
-        .hero-title {
-          font-size: 2.2em;
-        }
-
-        .section-icon {
-          font-size: 1.5em;
-        }
-      }
-    </style>
+    <link rel="stylesheet" href="/option-a.css" />
   </head>
-  <body>
-    <div class="hero-section">
-      <div id="heroCanvas"></div>
-      <div class="hero-overlay">
-        <h1 class="hero-title">Fog of War</h1>
-        <form id="lobbyForm" class="lobby-form">
+  <body class="landing-page">
+    <main class="landing">
+      <h1 class="hero-title">Fog of War</h1>
+      <p class="hero-subtitle">Expand. Capture cities. Find their capital first.</p>
+      <form id="lobbyForm" class="lobby-form">
+        <input
+          name="playerName"
+          placeholder="Your name"
+          maxlength="24"
+          autocomplete="nickname"
+          aria-label="Your name"
+        />
+        <button type="button" id="quickMatchBtn">Quick Match vs Bots</button>
+        <button type="button" id="tutorialBtn">Tutorial</button>
+        <div class="private-row">
           <input
             name="lobbyName"
-            placeholder="Enter lobby name..."
-            required
+            placeholder="Private room name..."
             autocomplete="off"
+            aria-label="Private room name"
           />
-          <button type="submit">Enter Game</button>
-          <a href="/about">About the game</a>
-        </form>
-      </div>
-    </div>
+          <button type="submit" aria-label="Enter Private Room">Enter</button>
+        </div>
+      </form>
 
-    <footer>
-      <div class="links-container">
+      <div data-ad-slot="landing"></div>
+
+      <details class="account-details" id="accountDetails">
+        <summary>Account (optional)</summary>
+        <div id="accountPanel"></div>
+      </details>
+    </main>
+
+    <footer class="landing-footer">
+      <nav aria-label="Site and legal" style="display: contents">
+        <a href="/how-to-play">How to play</a>
+        <a href="/about">About</a>
+        <a href="/terms">Terms</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/refund">Refunds</a>
+        <a href="/conduct">Conduct</a>
+        <a href="/credits">Credits</a>
         <a
+          class="icon-link"
           href="https://github.com/Sirrine-Jonathan/fog-of-war"
           target="_blank"
           rel="noopener"
-          ><img src="/icons/github-svgrepo-com.svg" alt="GitHub"
-        /></a>
-        <a href="/credits" target="_blank" rel="noopener"
-          ><img
-            src="/icons/creative-commons-attribution-svgrepo-com.svg"
-            alt="Credits & Attribution"
-        /></a>
-      </div>
-      <button id="installBtn" class="floating-install-btn" title="Install">
-        <img src="/icons/download-svgrepo-com-light.svg" alt="Install" />
+          ><img src="/icons/github-svgrepo-com.svg" alt="" />GitHub</a
+        >
+      </nav>
+      <button id="installBtn" class="floating-install-btn" type="button">
+        <img src="/icons/download-svgrepo-com-light.svg" alt="" />Install App
       </button>
     </footer>
 
-    <!-- P5.js for canvas animation -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.7.0/p5.min.js"></script>
-    <script src="/animation.js"></script>
-
     <script>
-      // Create animation using shared function
-      const heroCanvas = document.getElementById("heroCanvas");
-      createTilingAnimation(heroCanvas);
-
-      // Form submission
+      if (window.FogAnalytics) FogAnalytics.track("landing", {});
+      function saveName() {
+        const name = document.querySelector("[name=playerName]").value.trim();
+        if (name) localStorage.setItem("username", name);
+        return name;
+      }
+      const savedName = localStorage.getItem("username");
+      if (savedName) document.querySelector("[name=playerName]").value = savedName;
+      document.getElementById("quickMatchBtn").addEventListener("click", async () => {
+        saveName();
+        if (window.FogAnalytics) FogAnalytics.track("quick_match_start", {});
+        const r = await fetch("/api/quick-match", { method: "POST" });
+        const data = await r.json();
+        window.location.href = "/game/" + data.roomId + "?quick=1";
+      });
+      document.getElementById("tutorialBtn").addEventListener("click", async () => {
+        saveName();
+        const r = await fetch("/api/tutorial", { method: "POST" });
+        const data = await r.json();
+        window.location.href = "/game/" + data.roomId + "?tutorial=1";
+      });
       document.getElementById("lobbyForm").addEventListener("submit", (e) => {
         e.preventDefault();
-        const lobbyName = e.target.lobbyName.value.trim();
+        saveName();
+        const lobbyName = e.target.lobbyName.value.trim().replace(/[^A-Za-z0-9_-]/g, "-");
         if (lobbyName) {
+          if (window.FogAnalytics) FogAnalytics.track("invite_created", {});
           window.location.href = `/game/${lobbyName}`;
         }
       });
 
       // PWA Install
       let deferredPrompt;
-
       if ("serviceWorker" in navigator) {
         navigator.serviceWorker.register("/sw.js");
       }
-
       window.addEventListener("beforeinstallprompt", (e) => {
         e.preventDefault();
         deferredPrompt = e;
         document.getElementById("installBtn").style.display = "inline-flex";
       });
-
       document
         .getElementById("installBtn")
         .addEventListener("click", async () => {
@@ -420,6 +130,9 @@
         });
     </script>
 
+    <script src="/analytics.js"></script>
+    <script src="/account.js"></script>
+    <script src="/ads.js"></script>
     <script src="/logMessage.js"></script>
     <script src="/soundManager.js"></script>
     <script src="/konami.js"></script>

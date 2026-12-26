@@ -34,222 +34,25 @@ const playerColors = [
   "#d1a17c", // Light Orange
 ];
 
-// Simplified tiling animation using existing canvas
+// Option A lobby backdrop: static dark board, no animated tile background.
 function drawTilingAnimation() {
-  const time = animationTime * 0.0003; // Much slower animation
-
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-  // White background
-  ctx.fillStyle = "white";
+  ctx.fillStyle = "#0f1419";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  // Save context and apply rotation/scale transform
-  ctx.save();
-  ctx.translate(canvas.width / 2, canvas.height / 2);
-  ctx.rotate(0.15 + time * 0.07); // Static rotation + slow spin (1 revolution per 90 seconds)
-  ctx.scale(1.6, 1.6); // Larger scale for more overflow
-  ctx.translate(-canvas.width / 2, -canvas.height / 2);
-
-  const tileSize = 40;
-  const cols = Math.ceil(canvas.width / tileSize) + 4; // More extra tiles
-  const rows = Math.ceil(canvas.height / tileSize) + 4;
-
-  for (let x = -2; x < cols; x++) {
-    // Start further back for overflow
-    for (let y = -2; y < rows; y++) {
-      const xPos = x * tileSize;
-      const yPos = y * tileSize;
-
-      // Wave effect - horizontal wave with uneven timing and row variation
-      const rowSpeed = 1 + (y % 5) * 0.3; // Different speeds per row
-      const rowOffset = y * 0.7; // Different start positions per row
-      let waveOffset =
-        Math.sin(time * 2 * rowSpeed + x * 0.3 + y * 0.1 + rowOffset) * 0.5 +
-        0.5;
-
-      const centerX = xPos + tileSize / 2;
-      const centerY = yPos + tileSize / 2;
-
-      // Apply ripple effects to wave
-      ripples.forEach((ripple) => {
-        // Transform ripple position to match tile coordinate system
-        // Inverse of the canvas transform: translate, rotate, scale
-        const canvasCenterX = canvas.width / 2;
-        const canvasCenterY = canvas.height / 2;
-
-        // Translate to origin
-        let rippleX = ripple.x - canvasCenterX;
-        let rippleY = ripple.y - canvasCenterY;
-
-        // Inverse scale (divide by 1.6)
-        rippleX /= 1.6;
-        rippleY /= 1.6;
-
-        // Inverse rotation
-        const rotation = -(0.15 + time * 0.07);
-        const cos = Math.cos(rotation);
-        const sin = Math.sin(rotation);
-        const transformedX = rippleX * cos - rippleY * sin;
-        const transformedY = rippleX * sin + rippleY * cos;
-
-        // Translate back
-        const finalRippleX = transformedX + canvasCenterX;
-        const finalRippleY = transformedY + canvasCenterY;
-
-        const distance = Math.sqrt(
-          (centerX - finalRippleX) ** 2 + (centerY - finalRippleY) ** 2
-        );
-        if (distance < ripple.radius + 30) {
-          const influence = Math.max(0, 1 - distance / (ripple.radius + 30));
-          const rippleEffect = influence * ripple.opacity * 2.0;
-          waveOffset = Math.min(1, waveOffset + rippleEffect);
-        }
-      });
-
-      const scale = 0.4 + waveOffset * 0.6; // Larger min (0.4), max (1.0)
-      const scaledSize = tileSize * scale;
-
-      // Color fading effect for some tiles
-      const colorPhase = Math.sin(time * 0.8 + x * 0.2 + y * 0.15) * 0.5 + 0.5;
-      const shouldFade = (x + y * 3) % 5 === 0; // More tiles fade (was % 7)
-      const shouldBePlayerColor = (x * 2 + y) % 6 === 0; // More player color tiles (every 6th)
-
-      let tileColor = appColors.slate; // Default dark slate
-      let hasRippleShimmer = false;
-      let shimmerIntensity = 0;
-
-      // Check for ripple shimmer effect
-      ripples.forEach((ripple) => {
-        // Transform ripple position to match tile coordinate system
-        const canvasCenterX = canvas.width / 2;
-        const canvasCenterY = canvas.height / 2;
-
-        let rippleX = ripple.x - canvasCenterX;
-        let rippleY = ripple.y - canvasCenterY;
-
-        rippleX /= 1.6;
-        rippleY /= 1.6;
-
-        const rotation = -(0.15 + time * 0.07);
-        const cos = Math.cos(rotation);
-        const sin = Math.sin(rotation);
-        const transformedX = rippleX * cos - rippleY * sin;
-        const transformedY = rippleX * sin + rippleY * cos;
-
-        const finalRippleX = transformedX + canvasCenterX;
-        const finalRippleY = transformedY + canvasCenterY;
-
-        const distance = Math.sqrt(
-          (centerX - finalRippleX) ** 2 + (centerY - finalRippleY) ** 2
-        );
-        if (distance < ripple.radius + 20) {
-          // Tighter area for shimmer
-          const influence = Math.max(0, 1 - distance / (ripple.radius + 20));
-          const currentShimmer = influence * ripple.opacity;
-          if (currentShimmer > shimmerIntensity) {
-            shimmerIntensity = currentShimmer;
-            hasRippleShimmer = true;
-          }
-        }
-      });
-
-      if (hasRippleShimmer && shimmerIntensity > 0.1) {
-        // Apply shimmer effect - blend with white
-        const whiteRGB = [200, 200, 200]; // White
-        const slateRGB = [15, 20, 25]; // #0f1419
-
-        const r = Math.round(
-          slateRGB[0] + (whiteRGB[0] - slateRGB[0]) * shimmerIntensity * 0.8
-        );
-        const g = Math.round(
-          slateRGB[1] + (whiteRGB[1] - slateRGB[1]) * shimmerIntensity * 0.8
-        );
-        const b = Math.round(
-          slateRGB[2] + (whiteRGB[2] - slateRGB[2]) * shimmerIntensity * 0.8
-        );
-
-        tileColor = `rgb(${r}, ${g}, ${b})`;
-      } else if (shouldBePlayerColor && waveOffset > 0.6) {
-        // Random player color tiles when wave is high
-        const colorIndex = (x + y * 2) % playerColors.length;
-        const playerColor = playerColors[colorIndex];
-        if (playerColor) {
-          tileColor = playerColor;
-        }
-      } else if (shouldFade && colorPhase > 0.7) {
-        // Fading to player color
-        const colorIndex = (x + y) % playerColors.length;
-        const fadeAmount = (colorPhase - 0.7) / 0.3; // 0 to 1
-        const playerColor = playerColors[colorIndex];
-
-        // Safety check for valid player color
-        if (playerColor && playerColor.startsWith("#")) {
-          // Interpolate between slate and player color
-          const slateRGB = [15, 20, 25]; // #0f1419
-          const playerRGB = [
-            parseInt(playerColor.slice(1, 3), 16),
-            parseInt(playerColor.slice(3, 5), 16),
-            parseInt(playerColor.slice(5, 7), 16),
-          ];
-
-          const r = Math.round(
-            slateRGB[0] + (playerRGB[0] - slateRGB[0]) * fadeAmount
-          );
-          const g = Math.round(
-            slateRGB[1] + (playerRGB[1] - slateRGB[1]) * fadeAmount
-          );
-          const b = Math.round(
-            slateRGB[2] + (playerRGB[2] - slateRGB[2]) * fadeAmount
-          );
-
-          tileColor = `rgb(${r}, ${g}, ${b})`;
-        }
-      }
-
-      // Subtle lighter slate gradient for high wave peaks
-      if (waveOffset > 0.75) {
-        const lightness = (waveOffset - 0.75) / 0.25; // 0 to 1
-        const centerLightness = Math.max(
-          0,
-          1 - Math.abs(waveOffset - 0.875) / 0.125
-        ); // Peak at 0.875
-        const finalLightness = lightness * 0.4 + centerLightness * 0.3; // Subtle effect
-
-        const baseRGB = [15, 20, 25]; // #0f1419
-        const r = Math.round(baseRGB[0] + (120 - baseRGB[0]) * finalLightness);
-        const g = Math.round(baseRGB[1] + (140 - baseRGB[1]) * finalLightness);
-        const b = Math.round(baseRGB[2] + (160 - baseRGB[2]) * finalLightness);
-
-        tileColor = `rgb(${r}, ${g}, ${b})`;
-      }
-
-      ctx.fillStyle = tileColor;
-      ctx.fillRect(
-        centerX - scaledSize / 2,
-        centerY - scaledSize / 2,
-        scaledSize,
-        scaledSize
-      );
+  // Faint light-grey fog checker, static, echoing the in-match fog.
+  const tile = 40;
+  for (let y = 0; y * tile < canvas.height; y++) {
+    for (let x = 0; x * tile < canvas.width; x++) {
+      if ((x + y) % 2 === 0) continue;
+      ctx.fillStyle = "rgba(184, 188, 196, 0.07)";
+      ctx.fillRect(x * tile, y * tile, tile, tile);
     }
   }
-
-  // Restore context
-  ctx.restore();
 }
 
 function startAnimation() {
-  if (animationId) return;
-
-  function animate() {
-    animationTime += 16;
-    updateRipples(); // Update ripple data
-    drawTilingAnimation(); // Tiles now react to ripples
-    animationId = requestAnimationFrame(animate);
-  }
-
-  animationId = requestAnimationFrame(animate);
-  addRippleListeners(); // Add interactive listeners
+  // Static backdrop only (Option A): draw once, never animate tiles.
+  stopAnimation();
+  drawTilingAnimation();
 }
 
 function stopAnimation() {
@@ -295,16 +98,11 @@ function centerCameraIfNeeded() {
 // Initialize camera position for new games
 function initializeCamera() {
   if (!gameState) return;
-
-  // Set initial zoom based on device type
-  if (isMobile) {
-    camera.zoom = 1.2;
-  } else {
-    camera.zoom = calculateMinZoom();
-  }
-
-  // Flag that we need to center on capital when it arrives
-  needsInitialCentering = true;
+  // Option A: whole board centered and fitted at match start, desktop and
+  // mobile alike. Players can zoom/pan from there.
+  if (typeof resizeCanvas === "function") resizeCanvas();
+  fitToScreen();
+  needsInitialCentering = false;
 }
 
 // Calculate dynamic minimum zoom to fit entire map
@@ -621,9 +419,9 @@ function attemptAutoRejoin() {
   // No auto-rejoin - users must manually rejoin after refresh
 }
 
-const emptyColor = "#f0f0f0";
-const mountainColor = "#333";
-const fogColor = "#888";
+const emptyColor = "#e8e4d8";
+const mountainColor = "#8b4513";
+const fogColor = "#b8bcc4";
 
 // Mobile tab system
 function checkIsMobile() {
@@ -711,7 +509,6 @@ socket.on("game_start", (data) => {
 
   // Play game start sound
   soundManager.play("gameStart");
-  closeMobileControls();
 
   // Clear discovered state for new game
   clearState();
@@ -759,6 +556,7 @@ socket.on("game_start", (data) => {
     });
   }
 
+  document.querySelectorAll(".hideOutsideGame").forEach((el) => el.classList.remove("hidden"));
   document.getElementById("gameStarted").textContent = gameStarted
     ? "Playing"
     : "Started";
@@ -847,6 +645,7 @@ socket.on("game_info", (data) => {
 });
 
 function updateButtonVisibility() {
+  document.body.classList.toggle("match-live", !!gameStarted);
   const joinControls = document.getElementById("joinControls");
   const gameOverlay = document.getElementById("gameOverlay");
   const overlayStartBtn = document.getElementById("overlayStartBtn");
@@ -903,6 +702,7 @@ function updateButtonVisibility() {
 
   if (overlayStartBtn) {
     overlayStartBtn.style.opacity = canStart ? 1 : 0;
+    overlayStartBtn.style.visibility = canStart ? "visible" : "hidden";
   }
 
   // Show "Start New Game" button with same conditions
@@ -1432,6 +1232,13 @@ function updateTerritoryProgressBar() {
   }
 
   const stats = calculatePlayerStats();
+  const territoryChip = document.getElementById("territoryChip");
+  const armyChip = document.getElementById("armyChip");
+  if (territoryChip && armyChip) {
+    const mine = playerIndex >= 0 ? stats[playerIndex] : null;
+    territoryChip.textContent = "Territory " + (mine ? mine.tiles : 0);
+    armyChip.textContent = "Army " + (mine ? mine.armies : 0);
+  }
   const totalTerritories = Object.values(stats).reduce(
     (sum, stat) => sum + stat.tiles,
     0
@@ -1459,6 +1266,9 @@ function updateTerritoryProgressBar() {
     const segment = document.createElement("div");
     segment.className = "territory-segment";
     segment.style.backgroundColor = playerColors[player.index];
+    const segRgb = hexToRgb(playerColors[player.index]);
+    if (segRgb) segment.style.color = getContrastColor(segRgb.r, segRgb.g, segRgb.b);
+    segment.style.textShadow = "none";
     segment.style.width = `${player.percentage}%`;
 
     // Truncate username based on segment width
@@ -1908,49 +1718,12 @@ function drawGame() {
       isPreviewMode || playerIndex < 0 || visibleTiles.has(i) || gameEnded;
 
     if (!isVisible) {
-      // Draw fog of war with multidimensional shimmer wave
-      const time = Date.now() * 0.001;
-
-      // Make fog adjustments here:
-      // - WAVE_SPEED: Controls how fast the waves move (default: 2)
-      // - INTENSITY: Controls shimmer strength (default: 0.15, range: 0.05-0.3)
-      // - DOT_MULTIPLIER: Controls dot shimmer (default: 0.6, range: 0.3-1.2)
-      // Higher values = more dramatic effect, lower = more subtle
-      const WAVE_SPEED = 2;
-      const INTENSITY = 0.2;
-      const DOT_MULTIPLIER = 0.7;
-
-      // Multidimensional wave - like ripples in water from multiple sources
-      // Each wave has different direction and frequency for natural interaction
-      const wave1 = Math.sin(time * WAVE_SPEED + (row + col) * 0.5) * 0.5 + 0.5;
-      const wave2 =
-        Math.sin(time * WAVE_SPEED * 0.7 + (row - col) * 0.4) * 0.5 + 0.5;
-      const wave3 =
-        Math.sin(time * WAVE_SPEED * 1.3 + row * 0.3 + col * 0.2) * 0.5 + 0.5;
-
-      // Combine waves for interference pattern (like water ripples)
-      const combinedWave = (wave1 + wave2 + wave3) / 3;
-      const shimmerIntensity = combinedWave * INTENSITY;
-
-      const fogGradient = ctx.createLinearGradient(x, y, x, y + tileSize);
-      const baseOpacity1 = 0.57 + shimmerIntensity;
-      const baseOpacity2 = 0.72 + shimmerIntensity;
-      fogGradient.addColorStop(0, `rgba(205, 212, 233, ${baseOpacity1})`);
-      fogGradient.addColorStop(1, `rgba(232, 234, 244, ${baseOpacity2})`);
-      ctx.fillStyle = fogGradient;
+      // Option A fog: flat light grey, subtle checker, no shimmer.
+      ctx.fillStyle = (row + col) % 2 === 0 ? "#b8bcc4" : "#a9adb8";
       ctx.fillRect(x, y, tileSize, tileSize);
-
-      // Add animated fog pattern with shimmer
-      ctx.fillStyle = `rgba(255,255,255,${
-        0.13 + shimmerIntensity * DOT_MULTIPLIER
-      })`;
-      for (let fx = 0; fx < tileSize; fx += 6) {
-        for (let fy = 0; fy < tileSize; fy += 6) {
-          if ((fx + fy) % 12 === 0) {
-            ctx.fillRect(x + fx, y + fy, 2, 2);
-          }
-        }
-      }
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.45)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 0.5, y + 0.5, tileSize - 1, tileSize - 1);
     } else {
       // Draw visible tile
       const terrain = gameState.terrain[i];
@@ -3282,34 +3055,7 @@ function updatePlayersList() {
     playersList.classList.remove("empty");
   }
 
-  // Create table
-  const table = document.createElement("table");
-  table.className = "players-table";
-
-  // Create header
-  const thead = document.createElement("thead");
-  const headerRow = document.createElement("tr");
-
-  const headers = gameStarted
-    ? ["Player", "Tiles", "Armies", "Density", "Total"]
-    : ["Player"];
-  if (isHost && !gameStarted) {
-    headers.push("Actions");
-  }
-
-  headers.forEach((headerText) => {
-    const th = document.createElement("th");
-    th.textContent = headerText;
-    headerRow.appendChild(th);
-  });
-
-  thead.appendChild(headerRow);
-  table.appendChild(thead);
-
-  // Create body
-  const tbody = document.createElement("tbody");
-
-  // Create sorted player list by performance (tiles + armies)
+  // Option A player rows: color dot, name, BOT pill, tiles/armies.
   const sortedPlayers = players
     .map((player, index) => ({
       ...player,
@@ -3320,106 +3066,97 @@ function updatePlayersList() {
     .sort((a, b) => b.score - a.score);
 
   sortedPlayers.forEach((player) => {
-    const row = document.createElement("tr");
-    row.style.color = playerColors[player.index] || "black";
+    const row = document.createElement("div");
+    row.className = "player-row";
+    if (player.eliminated) row.classList.add("eliminated-player");
+    if (player.index === playerIndex) row.classList.add("current-player");
 
-    if (player.eliminated) {
-      row.classList.add("eliminated-player");
-    }
+    const dot = document.createElement("span");
+    dot.className = "player-dot";
+    dot.style.background = playerColors[player.index] || "#888";
+    dot.setAttribute("aria-hidden", "true");
+    row.appendChild(dot);
 
-    if (player.index === playerIndex) {
-      row.classList.add("current-player");
-    }
-
-    // Player name cell
-    const nameCell = document.createElement("td");
+    const name = document.createElement("span");
+    name.className = "player-row-name";
     const playerSocketId = playerSocketMap.get(player.index);
     const isHostPlayer = playerSocketId === hostSocketId;
-    nameCell.textContent =
-      (isHostPlayer && !player.isBot ? "👑 " : "") + player.username;
+    const displayName = player.isBot
+      ? player.username.replace(/\s*\(BOT\)\s*$/i, "")
+      : player.username;
+    name.textContent =
+      (isHostPlayer && !player.isBot ? "\u{1F451} " : "") + displayName +
+      (player.eliminated ? " (eliminated)" : player.disconnected ? " (disconnected)" : "");
+    row.appendChild(name);
 
     if (player.isBot) {
       const botTag = document.createElement("span");
-      botTag.textContent = " [BOT]";
+      botTag.textContent = "BOT";
       botTag.className = "bot-tag";
-      nameCell.appendChild(botTag);
+      row.appendChild(botTag);
     }
 
-    if (player.eliminated) {
-      nameCell.textContent += " (eliminated)";
-    } else if (player.disconnected) {
-      nameCell.textContent += " (disconnected)";
+    const stat = document.createElement("span");
+    stat.className = "player-row-stat";
+    if (gameStarted) {
+      const density = player.stats.tiles > 0
+        ? (player.stats.armies / player.stats.tiles).toFixed(1) : "0.0";
+      stat.textContent = player.index !== playerIndex && player.stats.tiles === 0
+        ? "in the fog"
+        : player.stats.tiles + " tiles \u00B7 " + player.stats.armies;
+      stat.title = "Tiles " + player.stats.tiles + ", armies " + player.stats.armies +
+        ", density " + density + ", total " + player.score;
+    } else {
+      stat.textContent = player.isBot ? "bot" : "ready";
     }
+    row.appendChild(stat);
+    playersDiv.appendChild(row);
 
-    row.appendChild(nameCell);
-
-    // Tiles cell
-    if (headers.includes("Tiles")) {
-      const tilesCell = document.createElement("td");
-      tilesCell.textContent = gameStarted ? player.stats.tiles : "-";
-      tilesCell.style.textAlign = "center";
-      row.appendChild(tilesCell);
+    // Actions: host controls pre-game; report/block for other humans.
+    const actions = document.createElement("div");
+    actions.className = "player-row-actions";
+    if (isHost && !gameStarted && player.isBot) {
+      const kickBtn = document.createElement("button");
+      kickBtn.type = "button";
+      kickBtn.textContent = "Kick";
+      kickBtn.title = "Remove this bot from the game";
+      kickBtn.onclick = () => kickBot(player.index);
+      actions.appendChild(kickBtn);
+    } else if (isHost && !gameStarted && player.index !== playerIndex && !player.isBot) {
+      const transferBtn = document.createElement("button");
+      transferBtn.type = "button";
+      transferBtn.textContent = "Make Host";
+      transferBtn.title = "Transfer host to this player";
+      transferBtn.onclick = () => transferHost(player.index);
+      actions.appendChild(transferBtn);
     }
-
-    // Armies cell
-    if (headers.includes("Armies")) {
-      const armiesCell = document.createElement("td");
-      armiesCell.textContent = gameStarted ? player.stats.armies : "-";
-      armiesCell.style.textAlign = "center";
-      row.appendChild(armiesCell);
+    if (!player.isBot && player.index !== playerIndex) {
+      const reportBtn = document.createElement("button");
+      reportBtn.type = "button";
+      reportBtn.textContent = "Report";
+      reportBtn.title = "Report " + player.username;
+      reportBtn.onclick = () => {
+        const reason = window.prompt("Report " + player.username + ": what happened?", "");
+        if (reason === null) return;
+        if (!window.FogAccount) return;
+        window.FogAccount.report(player.username, reason || "Reported from player list")
+          .then(() => announce("Report sent for " + player.username + "."))
+          .catch(() => announce("Sign in with an account to report a player."));
+      };
+      const blockBtn = document.createElement("button");
+      blockBtn.type = "button";
+      blockBtn.textContent = "Block";
+      blockBtn.title = "Block " + player.username + " in chat";
+      blockBtn.onclick = () => {
+        if (!window.FogAccount) return;
+        window.FogAccount.block(player.username)
+          .then(() => announce(player.username + " blocked. Their chat is hidden."))
+          .catch(() => announce("Sign in with an account to block a player."));
+      };
+      actions.append(reportBtn, blockBtn);
     }
-
-    // Density cell
-    if (headers.includes("Density")) {
-      const densityCell = document.createElement("td");
-      const density =
-        player.stats.tiles > 0
-          ? (player.stats.armies / player.stats.tiles).toFixed(1)
-          : "0.0";
-      densityCell.textContent = gameStarted ? density : "-";
-      densityCell.style.textAlign = "center";
-      densityCell.style.fontWeight = "bold";
-      row.appendChild(densityCell);
-    }
-
-    // Total cell
-    if (headers.includes("Total")) {
-      const totalCell = document.createElement("td");
-      totalCell.textContent = gameStarted ? player.score : "-";
-      totalCell.style.textAlign = "center";
-      totalCell.style.fontWeight = "bold";
-      row.appendChild(totalCell);
-    }
-
-    // Actions cell (only for host viewing non-bot human players when game not started)
-    if (isHost && !gameStarted) {
-      const actionsCell = document.createElement("td");
-      if (player.isBot) {
-        const kickBtn = document.createElement("button");
-        kickBtn.textContent = "Kick";
-        kickBtn.className = "transfer-btn kick-bot-btn";
-        kickBtn.title = "Remove this bot from the game";
-        kickBtn.onclick = (
-          (botId) => () =>
-            kickBot(botId)
-        )(player.index);
-        actionsCell.appendChild(kickBtn);
-      } else if (player.index !== playerIndex) {
-        const transferBtn = document.createElement("button");
-        transferBtn.textContent = "Make Host";
-        transferBtn.className = "transfer-btn";
-        transferBtn.title = "Transfer host to this player";
-        transferBtn.onclick = () => transferHost(player.index);
-        actionsCell.appendChild(transferBtn);
-      }
-      row.appendChild(actionsCell);
-    }
-
-    tbody.appendChild(row);
+    if (actions.children.length) playersDiv.appendChild(actions);
   });
-
-  table.appendChild(tbody);
-  playersDiv.appendChild(table);
 
   // Create mobile list
   const mobileList = document.getElementById("playersMobile");
@@ -3672,7 +3409,6 @@ function startGame() {
     element.classList.remove("hidden");
   }
   socket.emit("set_force_start", roomId, true);
-  closeMobileControls();
 }
 
 function copyGameUrl() {
@@ -3868,18 +3604,18 @@ socket.on("chat_message", (data) => {
   messageDiv.style.fontSize = "13px";
   const timestamp = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   const timeSpan = document.createElement("span");
-  timeSpan.style.color = "#999"; timeSpan.style.fontSize = "11px";
+  timeSpan.style.color = "#a8b3c2"; timeSpan.style.fontSize = "11px";
   timeSpan.textContent = "[" + timestamp + "] ";
   messageDiv.appendChild(timeSpan);
   if (data.isSystem) {
     const span = document.createElement("span");
-    span.style.color = "#ff6600"; span.style.fontWeight = "bold"; span.style.fontStyle = "italic";
+    span.style.color = "#ffb066"; span.style.fontWeight = "bold"; span.style.fontStyle = "italic";
     span.textContent = "\u26a1 " + data.message;
     messageDiv.appendChild(span);
     announce(data.message);
   } else {
     const nameSpan = document.createElement("span");
-    nameSpan.style.color = data.playerIndex >= 0 ? playerColors[data.playerIndex] : "#666";
+    nameSpan.style.color = "#ffd700";
     nameSpan.style.fontWeight = "bold";
     nameSpan.textContent = data.username + ": ";
     const msgSpan = document.createElement("span");
@@ -4126,12 +3862,11 @@ function toggleMobileControls() {
     return;
   }
 
-  // Toggle mobile-open class
-  if (gameControls.classList.contains("mobile-open")) {
-    gameControls.classList.remove("mobile-open");
-  } else {
-    gameControls.classList.add("mobile-open");
-  }
+  gameControls.classList.toggle("mobile-open");
+  document.body.classList.toggle(
+    "sidebar-open",
+    gameControls.classList.contains("mobile-open")
+  );
 
   // Resize canvas after animation completes
   setTimeout(() => {
@@ -4148,56 +3883,48 @@ function closeMobileControls() {
   }
 
   gameControls.classList.remove("mobile-open");
+  document.body.classList.remove("sidebar-open");
 
-  // Resize canvas after animation completes
   setTimeout(() => {
     resizeCanvas();
   }, 300);
 }
 
 function switchSidebarTab(tabName) {
-  // Update tab buttons
+  if (tabName === "chat") {
+    // Chat is always visible in the Option A sidebar; the tab jumps to it.
+    const chat = document.getElementById("chatTab");
+    if (chat) chat.scrollIntoView({ block: "nearest" });
+    const input = document.getElementById("chatInput");
+    if (input) input.focus();
+    return;
+  }
   document.querySelectorAll(".sidebar-tab").forEach((tab) => {
     tab.classList.remove("active");
   });
-  document
-    .querySelector(`[onclick="switchSidebarTab('${tabName}')"]`)
-    .classList.add("active");
-
-  // Update tab content
+  const tabBtn = document.querySelector(
+    `[onclick="switchSidebarTab('${tabName}')"]`
+  );
+  if (tabBtn) tabBtn.classList.add("active");
   document.querySelectorAll(".sidebar-tab-content").forEach((content) => {
     content.classList.remove("active");
   });
   document.getElementById(tabName + "Tab").classList.add("active");
 
-  // Initialize options tab when first opened
   if (tabName === "options") {
     initializeOptionsTab();
-    // Enable preview mode if host and game not started
     if (isHost && !gameStarted) {
       isPreviewMode = true;
       stopAnimation();
       updateOverlayVisibility();
       socket.emit("request_preview", roomId);
     }
-  } else {
-    // Disable preview mode when leaving options tab
-    if (isPreviewMode) {
-      isPreviewMode = false;
-      startAnimation();
-      updateOverlayVisibility();
-    }
+  } else if (isPreviewMode) {
+    isPreviewMode = false;
+    startAnimation();
+    updateOverlayVisibility();
   }
-
-  const joinControls = document.querySelector("#joinControls");
-  const playersList = document.querySelector(".players-list");
-  if (tabName !== "gameInfo") {
-    joinControls.classList.add("hidden");
-    playersList.classList.add("hidden");
-  } else {
-    joinControls.classList.remove("hidden");
-    playersList.classList.remove("hidden");
-  }
+  // Players list and join controls stay visible on every tab.
 }
 
 function toggleSoundOption() {
@@ -4575,9 +4302,10 @@ const tutorialSteps = [
   { id: "capital", text: "Find the enemy capital. Capturing it eliminates that player.", done: () => gameState && (gameState.capitals || []).some((c, i) => c >= 0 && i !== playerIndex) },
 ];
 let tutorialAnnounced = false;
+window.__tutorialDismissed = false;
 setInterval(() => {
   const box = document.getElementById("tutorialChecklist");
-  if (!box || !tutorialMode) return;
+  if (!box || !tutorialMode || window.__tutorialDismissed) return;
   box.style.display = "block";
   const list = box.querySelector("ul");
   if (!list) return;

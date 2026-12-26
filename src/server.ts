@@ -21,6 +21,7 @@ import {
   BotType,
 } from "./validation";
 import { createAccountStore, AccountError } from "./accounts";
+import { adsStateFromEnv } from "./ads";
 
 /**
  * Fog of War server.
@@ -352,11 +353,11 @@ app.use((req, res, next) => {
     [
       "default-src 'self'",
       "script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://us.i.posthog.com https://eu.i.posthog.com",
-      "style-src 'self' 'unsafe-inline'",
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "img-src 'self' data:",
       "media-src 'self'",
       "connect-src 'self' ws: wss: https://us.i.posthog.com https://eu.i.posthog.com",
-      "font-src 'self'",
+      "font-src 'self' https://fonts.gstatic.com",
       "object-src 'none'",
       "base-uri 'self'",
       "frame-ancestors 'none'",
@@ -371,12 +372,23 @@ app.get("/healthz", (_req, res) => {
   res.json({ ok: true, rooms: rooms.size, uptimeS: Math.round(process.uptime()) });
 });
 
-app.get("/api/config", (_req, res) => {
+app.get("/api/config", async (req, res) => {
+  const account = await sessionAccount(req);
+  const ads = adsStateFromEnv(account?.removeAds);
   res.json({
     posthogKey: process.env.POSTHOG_KEY || null,
     posthogHost: process.env.POSTHOG_HOST || "https://us.i.posthog.com",
     accountsProduction,
+    adsEnabled: ads.enabled,
+    showAds: ads.showAds,
+    ads,
   });
+});
+
+/** Freemium ad state for the current viewer (guest or signed-in account). */
+app.get("/api/ads", async (req, res) => {
+  const account = await sessionAccount(req);
+  res.json(adsStateFromEnv(account?.removeAds));
 });
 
 function parseCookies(req: express.Request): Record<string, string> {
@@ -501,7 +513,7 @@ app.get("/api/auth/me", async (req, res) => {
     accounts.getHistory(account.id, 10),
     accounts.listBlocked(account.id),
   ]);
-  res.json({ account, stats, matches, blocked });
+  res.json({ account, stats, matches, blocked, ads: adsStateFromEnv(account.removeAds) });
 });
 
 app.delete("/api/auth/account", requireCsrf, async (req, res) => {
@@ -547,6 +559,31 @@ app.post("/api/block", requireCsrf, async (req, res) => {
   }
   await accounts.blockUser(account.id, blockedName);
   res.json({ ok: true, blocked: await accounts.listBlocked(account.id) });
+});
+
+/**
+ * Local dev/test only: flip your own remove-ads flag so the hidden-slot
+ * state can be verified without a purchase flow. Hard-disabled in
+ * production and unless FOG_DEV_TOOLS=true is set explicitly.
+ */
+app.post("/api/dev/remove-ads", requireCsrf, async (req, res) => {
+  if (
+    process.env.NODE_ENV === "production" ||
+    process.env.FOG_DEV_TOOLS !== "true"
+  ) {
+    res.status(404).json({ error: "not_found" });
+    return;
+  }
+  const account = await sessionAccount(req);
+  if (!account) {
+    res.status(401).json({ error: "not_signed_in" });
+    return;
+  }
+  const updated = await accounts.setRemoveAds(
+    account.id,
+    req.body?.removeAds !== false
+  );
+  res.json({ account: updated, ads: adsStateFromEnv(updated.removeAds) });
 });
 
 function randomRoomId(prefix: string): string {
